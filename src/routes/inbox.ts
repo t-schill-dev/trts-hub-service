@@ -25,6 +25,49 @@ admin.get(
     return send(c, api.inboxListResponse, await rpc(c, 'admin_inbox_list', { status: status.success ? status.data : 'all', q }));
   }),
 );
+admin.get(
+  '/inbox/items',
+  handle(async (c) => {
+    const tab = api.inboxItemsTab.safeParse(c.req.query('tab') ?? 'all');
+    const filter = api.inboxItemsFilter.safeParse(c.req.query('filter') ?? 'open');
+    const q = (c.req.query('q') ?? '').slice(0, 100);
+    return send(c, api.inboxItemsResponse, await rpc(c, 'admin_inbox_items', { tab: tab.success ? tab.data : 'all', filter: filter.success ? filter.data : 'open', q }));
+  }),
+);
+admin.post(
+  '/inbox/items/:id/state',
+  handle(async (c) => {
+    const b = await body(c, api.inboxItemStateRequest);
+    await rpc(c, 'admin_inbox_item_state', { itemId: pathId(c), ...b });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+admin.put(
+  '/inbox/tasks/:id',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.inboxTaskUpdateRequest);
+    await rpc(c, 'admin_inbox_update_task', { taskId: pathId(c), ...b });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+admin.put(
+  '/inbox/notes/:id',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.inboxNoteEditRequest);
+    await rpc(c, 'admin_inbox_edit_note', { noteId: pathId(c), body: b.body });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+admin.delete(
+  '/inbox/notes/:id',
+  requireOwner,
+  handle(async (c) => {
+    await rpc(c, 'admin_inbox_edit_note', { noteId: pathId(c), delete: true });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
 admin.get('/inbox/task-links', handle(async (c) => send(c, api.inboxTaskLinksResponse, await rpc(c, 'admin_inbox_task_links'))));
 admin.post(
   '/inbox/messages/:id/task',

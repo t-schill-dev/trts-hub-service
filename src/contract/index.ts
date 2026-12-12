@@ -1434,6 +1434,47 @@ export const inboxTaskResponse = z.object({ id: z.string(), existing: z.boolean(
 export const inboxTaskLinksResponse = z.object({
   links: z.array(z.object({ taskId: z.string(), projectId: z.string(), commentId: z.string() })),
 });
+// Inbox items (0088): a table of single items, each with its own read and done mark.
+export const inboxItemsTab = z.enum(['all', 'comments', 'messages', 'tasks']);
+export const inboxItemsFilter = z.enum(['open', 'unread', 'waiting', 'done']);
+/** GET /admin/inbox/items?tab=&filter=&q=: newest first. tabs = counts for the chosen filter; filters = counts for the chosen tab. */
+export const inboxItemsResponse = z.object({
+  tabs: z.object({ all: z.coerce.number(), comments: z.coerce.number(), messages: z.coerce.number(), tasks: z.coerce.number() }),
+  filters: z.object({ open: z.coerce.number(), unread: z.coerce.number(), waiting: z.coerce.number(), done: z.coerce.number() }),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(['comment', 'message', 'task']),
+      projectId: z.string(),
+      organizationId: z.string(),
+      organizationName: z.string(),
+      projectName: z.string(),
+      area: inboxArea,
+      context: z.string().nullable(),
+      body: z.string(),
+      createdAt: z.string(),
+      authorName: z.string().nullable(),
+      read: z.boolean(),
+      done: z.boolean(),
+      waiting: z.boolean(),
+      taskId: z.string().nullable(),
+      dueOn: z.string().nullable(),
+    }),
+  ),
+});
+/** POST /admin/inbox/items/:id/state: my own read mark and/or done mark for one item (a task's done is shared; owner only). */
+export const inboxItemStateRequest = z
+  .object({ read: z.boolean().optional(), done: z.boolean().optional() })
+  .refine((b) => b.read !== undefined || b.done !== undefined, { message: 'read or done' });
+/** PUT /admin/inbox/tasks/:id (owner only): change a task made from a message. dueOn null clears the date. */
+export const inboxTaskUpdateRequest = z
+  .object({ title: requiredText(300).optional(), dueOn: isoDate.nullable().optional(), done: z.boolean().optional() })
+  .refine((b) => b.title !== undefined || b.dueOn !== undefined || b.done !== undefined, { message: 'nothing to change' });
+/** PUT /admin/inbox/notes/:id (owner only): change a private note. DELETE removes it. */
+export const inboxNoteEditRequest = z.object({ body: requiredText(4000) });
+export type InboxItemsResponse = z.output<typeof inboxItemsResponse>;
+export type InboxItemsTab = z.output<typeof inboxItemsTab>;
+export type InboxItemsFilter = z.output<typeof inboxItemsFilter>;
 export type InboxListResponse = z.output<typeof inboxListResponse>;
 export type InboxThreadResponse = z.output<typeof inboxThreadResponse>;
 
