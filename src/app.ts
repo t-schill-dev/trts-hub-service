@@ -25,6 +25,7 @@ import { approvalsExportRoutes } from './routes/approvalsExport';
 import { reportRoutes } from './routes/reports';
 import { marketingRoutes } from './routes/marketing';
 import { notificationRoutes } from './routes/notifications';
+import { inboxRoutes } from './routes/inbox';
 import { weeklyUpdateRoutes } from './routes/weeklyUpdates';
 import { crmRoutes } from './routes/crm';
 import { teamRoutes } from './routes/team';
@@ -116,6 +117,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', weeklyUpdateRoutes.admin);
   protectedApi.route('/me', notificationRoutes.client);
   protectedApi.route('/admin', notificationRoutes.admin);
+  protectedApi.route('/admin', inboxRoutes.admin);
   protectedApi.route('/admin', approvalsExportRoutes.admin);
   protectedApi.route('/admin', reportRoutes.admin);
   protectedApi.route('/admin', marketingRoutes.admin);

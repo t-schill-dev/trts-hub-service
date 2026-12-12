@@ -1373,6 +1373,65 @@ export const clientInboxThreadResponse = z.object({
 });
 export type ClientInboxResponse = z.output<typeof clientInboxResponse>;
 export type ClientInboxThreadResponse = z.output<typeof clientInboxThreadResponse>;
+// ------------------------------------------------------------------- staff Inbox (0080 to 0082)
+export const inboxStatus = z.enum(['all', 'unread', 'waiting']);
+/** GET /admin/inbox?status=&q=: one row per client conversation (a project). Counts are for the three tabs. */
+export const inboxListResponse = z.object({
+  counts: z.object({ all: z.coerce.number(), unread: z.coerce.number(), waiting: z.coerce.number() }),
+  items: z.array(
+    z.object({
+      projectId: z.string(),
+      organizationId: z.string(),
+      organizationName: z.string(),
+      projectName: z.string(),
+      snippet: z.string(),
+      lastFromClient: z.boolean(),
+      lastAuthorName: z.string().nullable(),
+      lastArea: inboxArea,
+      lastAt: z.string(),
+      unread: z.coerce.number(),
+    }),
+  ),
+});
+/** GET /admin/inbox/:projectId: one conversation, oldest first. kind note = a private note (staff only). */
+export const inboxThreadResponse = z.object({
+  projectId: z.string(),
+  projectName: z.string(),
+  closed: z.boolean(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  done: z.boolean(),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(['client', 'staff', 'note']),
+      area: z.enum(['message', 'step', 'deliverable', 'requirement', 'note']),
+      context: z.string().nullable(),
+      body: z.string(),
+      createdAt: z.string(),
+      authorName: z.string().nullable(),
+      read: z.boolean(),
+      taskId: z.string().nullable(),
+    }),
+  ),
+});
+/** POST /admin/inbox/:projectId/read */
+export const inboxReadRequest = z.object({ read: z.boolean() });
+/** POST /admin/inbox/:projectId/done */
+export const inboxDoneRequest = z.object({ done: z.boolean() });
+/** POST /admin/inbox/:projectId/notes: a private note, never shown to a client. */
+export const inboxNoteRequest = z.object({ body: requiredText(4000) });
+export const inboxNoteResponse = z.object({ noteId: z.string() });
+/** POST /admin/inbox/messages/:id/task (owner only): a Today task that leads back to the message. */
+export const inboxTaskRequest = z.object({ dueOn: isoDate.nullish().transform((s) => s ?? null) });
+export const inboxTaskResponse = z.object({ id: z.string(), existing: z.boolean() });
+/** GET /admin/inbox/task-links: where each open task made from a message leads. */
+export const inboxTaskLinksResponse = z.object({
+  links: z.array(z.object({ taskId: z.string(), projectId: z.string(), commentId: z.string() })),
+});
+export type InboxListResponse = z.output<typeof inboxListResponse>;
+export type InboxThreadResponse = z.output<typeof inboxThreadResponse>;
+
 /** POST /admin/deliverables/:id/move (owner only). */
 export const moveDeliverableRequest = z.object({ direction: z.enum(['up', 'down']) });
 
