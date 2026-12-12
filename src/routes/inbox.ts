@@ -5,8 +5,8 @@ import { body, handle, nowIso, pathId, send, type Ctx } from '../lib/http';
 import * as api from '../contract';
 
 // The staff Inbox: one row per client conversation (a project), read from the existing comments of Messages, steps,
-// deliverable rounds and requirements. Every active staff member (owner or assistant) reads, replies (through the
-// project messages route), marks their own copy read or done and adds private notes; making a task is owner only.
+// deliverable rounds and requirements. Every active staff member (owner or assistant) reads and marks their own copy read or done; replies, private notes and tasks are owner only, like every
+// other change (the assistant reads).
 // Team chat is not here. Private notes are never sent to a client.
 
 const adminId = (c: Ctx) => c.get('admin')!.id;
@@ -54,6 +54,7 @@ admin.post(
 );
 admin.post(
   '/inbox/:id/notes',
+  requireOwner,
   handle(async (c) => {
     const b = await body(c, api.inboxNoteRequest);
     return send(c, api.inboxNoteResponse, await rpc(c, 'admin_inbox_add_note', { projectId: pathId(c), body: b.body }), 201);

@@ -240,8 +240,9 @@ describe('inbox routes', () => {
     expect((await get(`/api/admin/inbox/${a.project}`)).status).toBe(200);
     expect((await get('/api/admin/inbox', {} as any)).status).toBe(401);
 
-    expect((await ctx.post(`/api/admin/projects/${a.project}/comments`, { body: 'Yes, 10 am.' }, asAssistant)).status).toBe(201);
-    expect((await ctx.post(`/api/admin/inbox/${a.project}/notes`, { body: 'Prefers calls' }, asAssistant)).status).toBe(201);
+    expect((await ctx.post(`/api/admin/projects/${a.project}/comments`, { body: 'Yes, 10 am.' }, asOwner)).status).toBe(201);
+    expect((await ctx.post(`/api/admin/inbox/${a.project}/notes`, { body: 'Prefers calls' }, asAssistant)).status).toBe(403);
+    expect((await ctx.post(`/api/admin/inbox/${a.project}/notes`, { body: 'Prefers calls' }, asOwner)).status).toBe(201);
     expect((await ctx.post(`/api/admin/inbox/${a.project}/notes`, { body: '' }, asOwner)).status).toBe(400);
     expect((await ctx.post(`/api/admin/inbox/${a.project}/read`, { read: true }, asAssistant)).status).toBe(200);
 
