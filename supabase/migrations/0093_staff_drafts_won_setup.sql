@@ -75,7 +75,7 @@ begin
 
   text_body := 'Hello ' || portal.first_name_of(who) || E',\n\n'
     || 'Thank you for choosing to work with us on ' || new.title || E'. I am glad to get started.\n\n'
-    || E'Next, I will set up your project space in the portal. You will get a separate email with a link and a 6-digit sign-in code. '
+    || E'Next, I will set up your project space in the portal. You will get a separate email with a link and a sign-in code. '
     || E'Each step shows up there as it comes up, with who it is for and when.\n\n'
     || case when tpl.id is not null then 'The first steps follow our usual plan for ' || tpl.service || E'.\n\n' else '' end
     || E'If you have a question before then, reply to this email and I will get back to you.\n\nWarm regards,';
