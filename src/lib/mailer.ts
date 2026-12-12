@@ -8,6 +8,7 @@ import { LEAD_ALERT_COPY } from '../emails/leadAlert.copy';
 import { NOTICE_COPY } from '../emails/notice.copy';
 import { RECOVERY_NOTICE_COPY } from '../emails/recoveryNotice.copy';
 import { DAILY_BRIEF_COPY } from '../emails/dailyBrief.copy';
+import { JOB_ALERT_COPY } from '../emails/jobAlert.copy';
 import type { DailyBrief } from '../contract';
 
 // Welcome emails through Resend's API. The sign-in codes themselves are still
@@ -94,7 +95,18 @@ export interface AutomationEmail {
   idempotencyKey: string;
 }
 
+/** A scheduled job failed: one a day per job, to the owner. Names the job and a reason code only. */
+export interface JobAlertEmail {
+  to: string;
+  /** The job's key (for example "automations"); the email shows its plain name. */
+  job: string;
+  reason: string;
+  failuresInRow: number;
+  idempotencyKey: string;
+}
+
 export interface Mailer {
+  sendJobAlert(mail: JobAlertEmail): Promise<void>;
   sendAutomation(mail: AutomationEmail): Promise<void>;
   sendNotice(mail: NoticeEmail): Promise<void>;
   sendRecoveryNotice(mail: RecoveryNoticeEmail): Promise<void>;
@@ -161,6 +173,34 @@ export function teamAlertEmail(mail: TeamAlertEmail, brand: MailBranding) {
     footer: fill(c.footer, values),
   };
   return { subject: mail.mentioned ? c.subjectMentioned : c.subject, text: renderText(content), html: renderHtml(content) };
+}
+
+/** Plain names of the scheduled jobs, for the owner's email (the Today flag has the same names). */
+export const JOB_NAMES: Record<string, string> = {
+  team_alerts: 'Team message alerts',
+  file_expiry: 'File expiry',
+  notification_emails: 'Event emails',
+  reminders: 'Reminders',
+  automations: 'Automations',
+  daily_brief: 'Daily brief',
+  keep_awake: 'Keep-awake',
+};
+
+/** Subject, plain text and HTML of the failed-job alert. Wording: src/emails/jobAlert.copy.ts. */
+export function jobAlertEmail(mail: JobAlertEmail, brand: MailBranding) {
+  const c = JOB_ALERT_COPY;
+  const values: Values = { job: JOB_NAMES[mail.job] ?? mail.job, reason: mail.reason, count: String(mail.failuresInRow), brandName: brand.brandName };
+  const content: EmailContent = {
+    greeting: c.greeting,
+    intro: fill(c.intro, values),
+    sections: [
+      { heading: c.sectionHeading, body: fill(c.sectionBody, values) },
+      { heading: c.nextHeading, body: c.nextBody },
+    ],
+    button: { label: c.button, url: `${staffBase(brand)}/admin/today` },
+    footer: fill(c.footer, values),
+  };
+  return { subject: fill(c.subject, values), text: renderText(content), html: renderHtml(content) };
 }
 
 /** Subject, plain text and HTML of the daily brief. Wording: src/emails/dailyBrief.copy.ts. */
@@ -330,6 +370,20 @@ export class ResendMailer implements Mailer {
       body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
     });
     if (!res.ok) throw new Error(`team alert email failed: ${res.status}`);
+  }
+
+  async sendJobAlert(mail: JobAlertEmail) {
+    const { subject, text, html } = jobAlertEmail(mail, this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': mail.idempotencyKey,
+      },
+      body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
+    });
+    if (!res.ok) throw new Error(`job alert email failed: ${res.status}`);
   }
 
   async sendDailyBrief(mail: DailyBriefEmail) {
