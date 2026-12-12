@@ -175,6 +175,8 @@ export const stepItem = z.object({
   reminderDaysBefore: z.number().int().min(1).max(14).nullable().optional(),
   /** Template only: the Add client wizard leaves this step out unless the owner ticks it. */
   startsOff: z.boolean().optional(),
+  /** Service templates: days after the kickoff date this step is due (0 = kickoff day). */
+  dueDayOffset: z.number().int().min(0).max(730).nullish(),
 });
 
 export const stepList = z.array(stepItem).min(1).max(MAX_STEPS);
@@ -208,6 +210,7 @@ export const createClientRequest = z
     steps: stepList,
     /** Signing tool of the agreement link (counted per month). */
     signingProvider: z.enum(SIGNING_PROVIDERS).default('pandadoc'),
+    kickoffDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     send: z.boolean().default(false),
   })
   .superRefine((b, ctx) => {
@@ -243,6 +246,8 @@ export const startProjectRequest = z.object({
     .default({}),
   steps: stepList,
   signingProvider: z.enum(SIGNING_PROVIDERS).default('pandadoc'),
+  /** Steps that carry dueDayOffset get real due dates counted from this day (YYYY-MM-DD); default today. */
+  kickoffDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 export const startProjectResponse = z.object({ projectId: id });
 
@@ -1790,3 +1795,74 @@ export const setContactFollowUpRequest = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('none') }),
 ]);
 export const callMissedResponse = z.object({ ok: z.literal(true) });
+
+
+// ------------------------------------------------------------------- project templates, intake, stage plan
+const kickoffDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** One step of a service template; dueDayOffset counts from the kickoff date. */
+export const templateItem = z.object({
+  type: z.enum(STEP_TYPES),
+  forWhom: z.enum(FOR_WHOM),
+  title: z.string(),
+  body: z.string(),
+  link: z.string().nullable(),
+  linkSlot: z.enum(LINK_SLOTS).nullable(),
+  reminderDaysBefore: z.number().int().nullable().default(2),
+  dueDayOffset: z.number().int().nullable().default(null),
+});
+export const templateSummary = z.object({
+  id: z.string(),
+  name: z.string(),
+  service: z.string(),
+  description: z.string(),
+  stepCount: z.number().int(),
+  updatedAt: timestamp,
+});
+/** GET /admin/templates */
+export const templatesResponse = z.object({ templates: z.array(templateSummary) });
+/** GET /admin/templates/:id */
+export const templateResponse = z.object({
+  id: z.string(),
+  name: z.string(),
+  service: z.string(),
+  description: z.string(),
+  updatedAt: timestamp,
+  items: z.array(templateItem),
+});
+/** POST /admin/templates (new) and PUT /admin/templates/:id (replace). */
+export const saveTemplateRequest = z.object({
+  service: requiredText(80),
+  description: optionalText(1000),
+  items: stepList,
+});
+export const saveTemplateResponse = z.object({ id: z.string() });
+/** POST /admin/projects/:id/apply-template: copy the template's steps into the project. */
+export const applyTemplateRequest = z.object({ templateId: id, kickoffDate: kickoffDay.optional() });
+export const applyTemplateResponse = z.object({ added: z.number().int(), kickoffDate: z.string() });
+
+/** One saved Tally submission: cleaned question and answer text. */
+export const intakeAnswer = z.object({ label: z.string(), value: z.string() });
+export const intakeAnswersResponse = z.object({
+  submissions: z.array(z.object({ id: z.string(), createdAt: timestamp, answers: z.array(intakeAnswer) })),
+});
+
+export const STAGE_KEYS = ['onboarding', 'project', 'closed'] as const;
+export const stageWindow = z.object({
+  phase: z.enum(STAGE_KEYS),
+  text: z.string(),
+  movedFrom: z.string().nullable(),
+  movedAt: timestamp.nullable(),
+});
+/** GET /admin/projects/:id/stage-windows and the answer to PUT. */
+export const stageWindowsResponse = z.object({ windows: z.array(stageWindow) });
+/** PUT /admin/projects/:id/stage-windows/:phase: empty text clears the window. */
+export const setStageWindowRequest = z.object({ text: z.string().trim().max(80) });
+/** GET /me/stage-plan */
+export const stagePlanResponse = z.object({
+  project: z.object({ phase: z.enum(STAGE_KEYS) }).nullable(),
+  windows: z.array(stageWindow).default([]),
+});
+export const STAGE_EMAIL_CHOICES = ['off', 'act', 'every'] as const;
+export const stageEmailSetting = z.object({ choice: z.enum(STAGE_EMAIL_CHOICES) });
+export const setStageEmailRequest = z.object({ choice: z.enum(STAGE_EMAIL_CHOICES) });
