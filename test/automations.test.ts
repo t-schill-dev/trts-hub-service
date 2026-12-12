@@ -152,6 +152,8 @@ describe('the screen and who can change it', () => {
       ['deal_quiet', 0, 'create_task', false, 'quiet_qualified'],
       ['deal_quiet', 0, 'create_task', false, 'quiet_proposal'],
       ['project_closed', 14, 'send_email', false, 'referral_ask'],
+      ['step_overdue', 2, 'notify_owner', false, 'step_nudge'], // 0091: the staff reminder, then the client nudge
+      ['step_overdue', 2, 'send_email', false, 'step_nudge'],
     ]);
     for (const t of o.templates) expect(t.body).not.toMatch(/—|urgent|rejected|act now|limited time/i);
   });

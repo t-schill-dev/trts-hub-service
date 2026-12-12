@@ -11,7 +11,9 @@ import { sameSecret } from './documenso';
 //
 // Stored: the attendee's name and email (to find or create the contact), the
 // call time and title, the booking note and the source field. A booking made
-// by someone new creates a lead; a known email is added to that contact.
+// by someone new creates a lead; a known email is added to that contact. A signed client's
+// booking also ticks their "Book your kickoff" step (migration 0089), and cancelling that
+// booking undoes the tick if nobody changed the step since.
 
 export const calcomWebhookRoutes = new Hono<AppEnv>();
 
@@ -80,6 +82,7 @@ calcomWebhookRoutes.post('/calcom', async (c) => {
   const linked = rawSource ? links.find((l) => l.slug === rawSource.toLowerCase()) : undefined;
 
   const result = await c.get('deps').db.rpc<{ stored: boolean }>('crm_calcom_event', {
+    now: c.get('deps').now().toISOString(),
     event: triggerEvent,
     uid: payload.uid,
     rescheduleUid: payload.rescheduleUid ?? null,

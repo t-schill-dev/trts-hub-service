@@ -2036,3 +2036,22 @@ export type DailyBrief = z.output<typeof dailyBrief>;
 export const dailyBriefResponse = z.object({ emailOn: z.boolean(), brief: dailyBrief });
 /** POST /admin/daily-brief (owner): switch the morning email on or off. */
 export const setDailyBriefRequest = z.object({ emailOn: z.boolean() });
+
+// ---------------------------------------------------------------- Scheduled job flags (Today, and one email a day to the owner)
+
+/** One flagged job. "failed": its last run threw and nobody pressed Got it since. "silent": no report for too long. */
+export const jobFlag = z.object({
+  job: z.string().regex(/^[a-z_]{1,40}$/),
+  kind: z.enum(['failed', 'silent']),
+  reason: z.string().nullable(),
+  failuresInRow: z.number().int(),
+  lastFailedAt: z.string().nullable(),
+  lastOkAt: z.string().nullable(),
+  /** The job has reported success since its last failure. */
+  running: z.boolean(),
+});
+export type JobFlag = z.output<typeof jobFlag>;
+/** GET /admin/job-flags: the flags now, and whether the daily failure email is On. */
+export const jobFlagsResponse = z.object({ emailOn: z.boolean(), flags: z.array(jobFlag) });
+/** POST /admin/job-flags/email (owner): switch the daily failure email on or off. */
+export const setJobAlertEmailRequest = z.object({ emailOn: z.boolean() });

@@ -12,7 +12,8 @@ import { runAutomations } from './lib/automations';
 import { runDailyBrief } from './lib/dailyBrief';
 import { runFileExpiry } from './lib/fileExpiry';
 import { ResendMailer } from './lib/mailer';
-import { runKeepAwake } from './lib/keepAwake';
+import { keepAwakeOutcome } from './lib/keepAwake';
+import { JOB_IDLE, JobFailed, runJobs } from './lib/jobHealth';
 
 // One verifier per Worker instance so the signing keys are cached.
 let verifier: ReturnType<typeof createTokenVerifier> | undefined;
@@ -55,14 +56,26 @@ export default {
   // Every few minutes: email staff about team messages left unread (wrangler.jsonc "triggers").
   scheduled(_event: ScheduledController, env: Bindings, ctx: ExecutionContext) {
     const deps = getDeps(env);
-    ctx.waitUntil(runTeamAlerts(deps));
-    ctx.waitUntil(runFileExpiry(deps));
-    ctx.waitUntil(runNotificationEmails(deps));
-    ctx.waitUntil(runReminders(deps));
-    ctx.waitUntil(runAutomations(deps));
-    // From 7:00 US Eastern on weekdays, once a day, only when the owner has it On.
-    ctx.waitUntil(runDailyBrief(deps));
-    // Once a day: one small request so the Free Supabase project is not paused.
-    ctx.waitUntil(runKeepAwake(env, new Date()));
+    // Each job is run and noted by runJobs: a job that throws is flagged on Today and emailed to the owner (once a day).
+    ctx.waitUntil(
+      runJobs(deps, [
+        { key: 'team_alerts', run: () => runTeamAlerts(deps) },
+        { key: 'file_expiry', run: () => runFileExpiry(deps) },
+        { key: 'notification_emails', run: () => runNotificationEmails(deps) },
+        { key: 'reminders', run: () => runReminders(deps) },
+        { key: 'automations', run: () => runAutomations(deps) },
+        // From 7:00 US Eastern on weekdays, once a day, only when the owner has it On.
+        { key: 'daily_brief', run: () => runDailyBrief(deps) },
+        // Once a day: one small request so the Free Supabase project is not paused.
+        {
+          key: 'keep_awake',
+          run: async () => {
+            const o = await keepAwakeOutcome(env, new Date());
+            if (!o.ran) return JOB_IDLE;
+            if (!o.ok) throw new JobFailed(o.reason);
+          },
+        },
+      ]),
+    );
   },
 };
