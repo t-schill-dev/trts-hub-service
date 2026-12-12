@@ -142,7 +142,7 @@ describe('the screen and who can change it', () => {
   it('ships the starter templates and rules, all Off, and nothing is paused', async () => {
     const o = await overview();
     expect(o.paused).toBe(false);
-    expect(o.templates.map((t: any) => t.name)).toEqual(['Follow-up after a discovery call', 'Follow-up after a proposal is sent', 'Review request after a project closes', 'Rebooking after a call that did not happen', 'Referral ask after a project closes']);
+    expect(o.templates.map((t: any) => t.name)).toEqual(['Follow-up after a discovery call', 'Follow-up after a proposal is sent', 'Review request after a project closes', 'Rebooking after a call that did not happen', 'Referral ask after a project closes', 'Gentle nudge about a waiting step']);
     expect(o.rules.map((r: any) => [r.trigger, r.waitDays, r.action, r.enabled, r.timingKey])).toEqual([
       ['call_booked', 1, 'send_email', false, 'call_thankyou'],
       ['proposal_sent', 5, 'send_email', false, 'proposal_checkin'],
@@ -422,7 +422,7 @@ describe('the flow', () => {
     await pg.query(`update portal.projects set phase = 'closed' where id = $1`, [project]);
     await pg.query(`insert into portal.invoices (organization_id, project_id, label, amount_cents, status, created_by_admin, sent_on) values ($1, $2, 'Deposit', 1000, 'sent', $3, current_date)`, [o, project, OWNER]);
     await pg.query(`update portal.invoices set status = 'paid', paid_on = current_date where organization_id = $1`, [o]);
-    expect(await kinds()).toEqual(['lead_stage', 'step_done', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid']);
+    expect(await kinds()).toEqual(['lead_stage', 'step_done', 'stage_completed', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid']);
   });
 });
 
@@ -481,7 +481,7 @@ describe('Settings > Follow-up timing', () => {
 
   it('lists every moment with its default, its factory number and the rules that follow it', async () => {
     const s = await screen();
-    expect(s.timings.map((t: any) => [t.key, t.days])).toEqual([['call_thankyou', 1], ['proposal_checkin', 5], ['call_rebook', 1], ['quiet_qualified', 14], ['quiet_proposal', 7], ['quiet_lead', 21], ['review_request', 7], ['referral_ask', 14]]);
+    expect(s.timings.map((t: any) => [t.key, t.days])).toEqual([['call_thankyou', 1], ['proposal_checkin', 5], ['call_rebook', 1], ['quiet_qualified', 14], ['quiet_proposal', 7], ['quiet_lead', 21], ['review_request', 7], ['referral_ask', 14], ['step_nudge', 2]]);
     expect((await timing('call_rebook')).rules.map((r: any) => r.name)).toEqual(['Rebook after a cancelled call', 'Rebook after a missed call']);
     expect((await timing('quiet_lead')).rules).toEqual([]);
     expect(s.overrides).toEqual([]);

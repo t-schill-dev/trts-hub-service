@@ -11,6 +11,7 @@ const admin = new Hono<AppEnv>();
 admin.use('/automations', requireAdmin, requireAal2);
 admin.use('/automations/*', requireAdmin, requireAal2);
 admin.use('/clients/:id/do-not-contact', requireAdmin, requireAal2);
+admin.use('/daily-brief', requireAdmin, requireAal2);
 admin.use('/follow-up-timing', requireAdmin, requireAal2);
 admin.use('/follow-up-timing/*', requireAdmin, requireAal2);
 admin.use('/clients/:id/follow-up', requireAdmin, requireAal2);
@@ -30,6 +31,9 @@ admin.delete('/automations/rules/:id', requireOwner, handle(async (c) => screen(
 admin.post('/automations/templates', requireOwner, handle(async (c) => screen(c, 'admin_save_automation_template', await body(c, api.saveAutomationTemplateRequest), 201)()));
 admin.put('/automations/templates/:id', requireOwner, handle(async (c) => screen(c, 'admin_save_automation_template', { ...(await body(c, api.saveAutomationTemplateRequest)), id: pathId(c) })()));
 admin.delete('/automations/templates/:id', requireOwner, handle(async (c) => screen(c, 'admin_archive_automation_template', { id: pathId(c) })()));
+// Daily brief: any staff member reads it (the Today card); only the owner switches the morning email.
+admin.get('/daily-brief', handle(async (c) => send(c, api.dailyBriefResponse, await rpc(c, 'admin_daily_brief'))));
+admin.post('/daily-brief', requireOwner, handle(async (c) => send(c, api.dailyBriefResponse, await rpc(c, 'admin_set_daily_brief', await body(c, api.setDailyBriefRequest)))));
 admin.get(
   '/clients/:id/do-not-contact',
   handle(async (c) => {
