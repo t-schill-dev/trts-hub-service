@@ -7,6 +7,8 @@ import { DECISION_ALERT_COPY } from '../emails/decisionAlert.copy';
 import { LEAD_ALERT_COPY } from '../emails/leadAlert.copy';
 import { NOTICE_COPY } from '../emails/notice.copy';
 import { RECOVERY_NOTICE_COPY } from '../emails/recoveryNotice.copy';
+import { DAILY_BRIEF_COPY } from '../emails/dailyBrief.copy';
+import type { DailyBrief } from '../contract';
 
 // Welcome emails through Resend's API. The sign-in codes themselves are still
 // sent by Supabase (through Resend SMTP); this is only for invitations.
@@ -73,6 +75,13 @@ export interface NoticeEmail {
   idempotencyKey: string;
 }
 
+/** The daily brief for the owner. Names and titles only. */
+export interface DailyBriefEmail {
+  to: string;
+  brief: DailyBrief;
+  idempotencyKey: string;
+}
+
 /** An email from an automation rule: the owner's template, filled in. One per rule per contact. */
 export interface AutomationEmail {
   to: string;
@@ -91,6 +100,7 @@ export interface Mailer {
   sendRecoveryNotice(mail: RecoveryNoticeEmail): Promise<void>;
   sendWelcome(mail: WelcomeEmail): Promise<void>;
   sendTeamAlert(mail: TeamAlertEmail): Promise<void>;
+  sendDailyBrief(mail: DailyBriefEmail): Promise<void>;
   sendLeadAlert(mail: LeadAlertEmail): Promise<void>;
   sendDecisionAlert(mail: DecisionAlertEmail): Promise<void>;
 }
@@ -151,6 +161,46 @@ export function teamAlertEmail(mail: TeamAlertEmail, brand: MailBranding) {
     footer: fill(c.footer, values),
   };
   return { subject: mail.mentioned ? c.subjectMentioned : c.subject, text: renderText(content), html: renderHtml(content) };
+}
+
+/** Subject, plain text and HTML of the daily brief. Wording: src/emails/dailyBrief.copy.ts. */
+export function dailyBriefEmail(mail: DailyBriefEmail, brand: MailBranding) {
+  const c = DAILY_BRIEF_COPY;
+  const b = mail.brief;
+  const line = (i: { title: string; organization: string | null }) => (i.organization ? `${i.title} (${i.organization})` : i.title);
+  const lists = (items: readonly { label: string; list: { count: number; items: { title: string; organization: string | null }[] } }[]) =>
+    items.filter((x) => x.list.count > 0).map((x) => ({
+      label: x.label,
+      lines: [...x.list.items.map(line), ...(x.list.count > x.list.items.length ? [fill(c.more, { more: String(x.list.count - x.list.items.length) })] : [])],
+    }));
+  const groups = [
+    { heading: c.groups.waitingOnYou, lists: lists([{ label: c.lists.tasks, list: b.waitingOnYou.tasks }, { label: c.lists.steps, list: b.waitingOnYou.steps }, { label: c.lists.followUps, list: b.waitingOnYou.followUps }, { label: c.lists.messages, list: b.waitingOnYou.messages }]) },
+    { heading: c.groups.waitingOnClients, lists: lists([{ label: c.lists.clientSteps, list: b.waitingOnClients.steps }, { label: c.lists.reviews, list: b.waitingOnClients.reviews }]) },
+    { heading: c.groups.dueSoon, lists: lists([{ label: c.lists.dueSteps, list: b.dueSoon.steps }, { label: c.lists.calls, list: b.dueSoon.calls }]) },
+  ];
+  const url = `${staffBase(brand)}/admin/today`;
+  const footer = fill(c.footer, { brandName: brand.brandName });
+  const text = [
+    c.greeting, '', c.intro, '',
+    ...groups.flatMap((g) => [g.heading, ...(g.lists.length ? g.lists.flatMap((l) => [`${l.label}:`, ...l.lines.map((x) => `- ${x}`)]) : [c.nothing]), '']),
+    `${c.button}: ${url}`, '', footer,
+  ].join('\n');
+  const t = EMAIL_THEME;
+  const e = escapeHtml;
+  const body = groups
+    .map((g) => `<h2 style="font-size:16px;margin:0 0 6px">${e(g.heading)}</h2>${g.lists.length
+      ? g.lists.map((l) => `<p style="margin:0 0 2px"><strong>${e(l.label)}</strong></p><ul style="margin:0 0 14px;padding-left:20px">${l.lines.map((x) => `<li>${e(x)}</li>`).join('')}</ul>`).join('')
+      : `<p style="margin:0 0 14px;color:${t.muted}">${e(c.nothing)}</p>`}`)
+    .join('\n');
+  const html = `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:${t.page};font-family:${t.font};color:${t.text};line-height:1.5">
+<div style="max-width:560px;margin:0 auto;background:${t.card};border-radius:8px;padding:32px">
+<p style="margin:0 0 16px">${e(c.greeting)}</p>
+<p style="margin:0 0 24px">${e(c.intro)}</p>
+${body}
+<p style="margin:24px 0"><a href="${e(url)}" style="background:${t.button};color:${t.buttonText};padding:12px 20px;border-radius:6px;text-decoration:none;display:inline-block">${e(c.button)}</a></p>
+<p style="margin:0;font-size:13px;color:${t.muted}">${e(footer)}</p>
+</div></body></html>`;
+  return { subject: c.subject, text, html };
 }
 
 /** Subject, plain text and HTML of the new website message alert. Wording: src/emails/leadAlert.copy.ts. */
@@ -280,6 +330,20 @@ export class ResendMailer implements Mailer {
       body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
     });
     if (!res.ok) throw new Error(`team alert email failed: ${res.status}`);
+  }
+
+  async sendDailyBrief(mail: DailyBriefEmail) {
+    const { subject, text, html } = dailyBriefEmail(mail, this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': mail.idempotencyKey,
+      },
+      body: JSON.stringify({ from: this.from, to: [mail.to], subject, text, html }),
+    });
+    if (!res.ok) throw new Error(`daily brief email failed: ${res.status}`);
   }
 
   async sendLeadAlert(mail: LeadAlertEmail) {

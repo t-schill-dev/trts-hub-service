@@ -9,6 +9,7 @@ import { SupabaseRestDb } from './lib/db';
 import { R2Storage } from './lib/storage';
 import { runNotificationEmails, runReminders } from './lib/notifications';
 import { runAutomations } from './lib/automations';
+import { runDailyBrief } from './lib/dailyBrief';
 import { runFileExpiry } from './lib/fileExpiry';
 import { ResendMailer } from './lib/mailer';
 import { runKeepAwake } from './lib/keepAwake';
@@ -59,6 +60,8 @@ export default {
     ctx.waitUntil(runNotificationEmails(deps));
     ctx.waitUntil(runReminders(deps));
     ctx.waitUntil(runAutomations(deps));
+    // From 7:00 US Eastern on weekdays, once a day, only when the owner has it On.
+    ctx.waitUntil(runDailyBrief(deps));
     // Once a day: one small request so the Free Supabase project is not paused.
     ctx.waitUntil(runKeepAwake(env, new Date()));
   },
