@@ -13,7 +13,7 @@
 -- Tick and undo run inside the same transaction as the booking, so a retried webhook cannot leave one without the other.
 -- Every UPDATE has a WHERE clause.
 
-create or replace function portal.crm_kickoff_from_booking(org uuid, b_uid text, ev text, reschedule_uid text, at_time timestamptz)
+create or replace function portal.crm_kickoff_from_booking(org uuid, b_uid text, ev text, reschedule_uid text, at_time timestamptz, b_starts timestamptz, b_ends timestamptz)
 returns boolean
 language plpgsql
 set search_path = ''
@@ -42,6 +42,9 @@ begin
     values (org, 'booking', 'Kickoff step reopened: the booked call was cancelled');
     return true;
   end if;
+
+  -- Only the 60-minute kickoff booking counts (owner, 12 Dec): shorter calls such as the 30-minute discovery call do not tick.
+  if b_starts is null or b_ends is null or b_ends - b_starts < interval '55 minutes' then return false; end if;
 
   -- Only a signed client: leads, past clients and archived contacts are left alone.
   if not exists (select 1 from portal.organizations o where o.id = org and o.lifecycle = 'client' and o.archived_at is null) then
@@ -180,7 +183,7 @@ begin
   end if;
 
   -- A signed client's booking ticks their "Book your kickoff" step (a cancelled one undoes its own tick).
-  ticked := portal.crm_kickoff_from_booking(org_id, b_uid, ev, nullif(p ->> 'rescheduleUid', ''), portal.p_now(p));
+  ticked := portal.crm_kickoff_from_booking(org_id, b_uid, ev, nullif(p ->> 'rescheduleUid', ''), portal.p_now(p), starts, (p ->> 'endsAt')::timestamptz);
 
   perform portal.log_activity(org_id, null, 'calcom_' || lower(replace(ev, 'BOOKING_', '')), 'organization', org_id);
   return jsonb_build_object('stored', true, 'organizationId', org_id, 'createdLead', created_lead, 'kickoffTicked', ticked);

@@ -26,7 +26,7 @@ async function sign(body: string) {
 const booking = (trigger: string, over: Record<string, unknown> = {}) =>
   JSON.stringify({
     triggerEvent: trigger,
-    payload: { uid: 'k1', title: 'Kickoff call', startTime: '2030-01-08T19:00:00Z', endTime: '2030-01-08T19:30:00Z', attendees: [{ name: 'Jordan P.', email: EMAIL }], ...over },
+    payload: { uid: 'k1', title: 'Kickoff call', startTime: '2030-01-08T19:00:00Z', endTime: '2030-01-08T20:00:00Z', attendees: [{ name: 'Jordan P.', email: EMAIL }], ...over },
   });
 const send = async (body: string) =>
   ctx.call('/api/webhooks/calcom', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-cal-signature-256': await sign(body) }, body });
@@ -54,6 +54,12 @@ describe('Cal.com booking ticks the kickoff step', () => {
     expect((await acts('step_done_by_booking'))[0]!.details).toMatchObject({ bookingUid: 'k1', title: 'Book your kickoff call' });
     const t = (await pg.query<{ title: string }>(`select title from portal.crm_timeline where organization_id = $1 order by id`, [c.org])).rows.map((r) => r.title);
     expect(t.some((x) => x.startsWith('Kickoff step ticked'))).toBe(true);
+  });
+
+  it('a 30-minute call (not the 60-minute kickoff) does not tick the step', async () => {
+    const c = await client();
+    await send(booking('BOOKING_CREATED', { endTime: '2030-01-08T19:30:00Z' }));
+    expect((await kickoff(c.kickoff)).status).toBe('open');
   });
 
   it('Today still lists the booked call', async () => {
@@ -141,9 +147,9 @@ describe('Cal.com booking ticks the kickoff step', () => {
   it('a reschedule keeps the tick, and cancelling the new booking then undoes it', async () => {
     const c = await client();
     await send(booking('BOOKING_CREATED'));
-    await send(booking('BOOKING_RESCHEDULED', { uid: 'k9', rescheduleUid: 'k1', startTime: '2030-01-09T19:00:00Z' }));
+    await send(booking('BOOKING_RESCHEDULED', { uid: 'k9', rescheduleUid: 'k1', startTime: '2030-01-09T19:00:00Z', endTime: '2030-01-09T20:00:00Z' }));
     expect((await kickoff(c.kickoff)).status).toBe('done');
-    await send(booking('BOOKING_CANCELLED', { uid: 'k9', startTime: '2030-01-09T19:00:00Z' }));
+    await send(booking('BOOKING_CANCELLED', { uid: 'k9', startTime: '2030-01-09T19:00:00Z', endTime: '2030-01-09T20:00:00Z' }));
     expect((await kickoff(c.kickoff)).status).toBe('open');
   });
 
