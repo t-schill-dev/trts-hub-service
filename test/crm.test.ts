@@ -340,7 +340,8 @@ describe('Today and tasks', () => {
     const { body } = await addLead({ followUpOn: '2026-11-25' });
     await post(`/deals/${body.dealId}/stage`, { stage: 'won' });
     expect((await today()).followUps).toHaveLength(0);
-    expect((await today(ASSISTANT)).tasks).toEqual([]);
+    // Won also leaves one task to review the welcome draft (0093); nothing else.
+    expect((await today(ASSISTANT)).tasks.map((t: any) => t.title)).toEqual(['Review the welcome draft for Youth camp nonprofit']);
     expect((await post('/tasks', { title: 'x' }, ASSISTANT)).status).toBe(403);
     expect((await post('/tasks', { title: '   ' })).status).toBe(400);
     expect((await post('/tasks', { title: 'x', organizationId: '99999999-9999-4999-8999-999999999999' })).status).toBe(404);

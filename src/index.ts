@@ -10,6 +10,7 @@ import { R2Storage } from './lib/storage';
 import { runNotificationEmails, runReminders } from './lib/notifications';
 import { runAutomations } from './lib/automations';
 import { runDailyBrief } from './lib/dailyBrief';
+import { runWeeklyDrafts } from './lib/weeklyDrafts';
 import { runFileExpiry } from './lib/fileExpiry';
 import { ResendMailer } from './lib/mailer';
 import { keepAwakeOutcome } from './lib/keepAwake';
@@ -66,6 +67,8 @@ export default {
         { key: 'automations', run: () => runAutomations(deps) },
         // From 7:00 US Eastern on weekdays, once a day, only when the owner has it On.
         { key: 'daily_brief', run: () => runDailyBrief(deps) },
+        // Fridays from 12:00 US Eastern: staff-only weekly update drafts. Nothing is sent.
+        { key: 'weekly_drafts', run: () => runWeeklyDrafts(deps) },
         // Once a day: one small request so the Free Supabase project is not paused.
         {
           key: 'keep_awake',

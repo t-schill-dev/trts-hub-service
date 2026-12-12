@@ -686,7 +686,7 @@ describe('Settings > Follow-up timing', () => {
 
   describe('a deal that goes quiet', () => {
     const qualified = (deal: string) => pg.query(`update portal.crm_deals set stage = 'in_conversation' where id = $1`, [deal]);
-    const tasks = async () => (await pg.query<{ title: string }>(`select title from portal.crm_tasks order by id`)).rows.map((r) => r.title);
+    const tasks = async () => (await pg.query<{ title: string }>(`select title from portal.crm_tasks where title not like 'Review the welcome draft%' order by id`)).rows.map((r) => r.title);
 
     it('makes one task on Today after the quiet days, and only while a rule for that stage is On', async () => {
       const harbor = await contact('Harbor');
