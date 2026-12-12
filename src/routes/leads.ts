@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../app';
 import { DbError } from '../lib/db';
+import { linkVisitRequest } from '../contract';
 
 // Public lead intake: the website contact form and the price estimator post
 // here. No portal session. Protection, in order: allowed website origins only
@@ -148,3 +149,39 @@ async function alertOwner(
     console.error('lead alert failed');
   }
 }
+
+// A visit on a tracked link: the website reports the ?src= name once per page view. Only a counter and the time of the
+// latest visit are kept; no address, visitor or browser detail is stored. Same allowed origins and rate limit as the form;
+// no captcha because nothing but a number changes. An unknown name counts nothing and still answers ok.
+leadRoutes.options('/links/visit', (c) => {
+  const origin = allowedOrigin(c.env, c.req.header('origin'));
+  if (!origin) return c.body(null, 403);
+  return c.body(null, 204, {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  });
+});
+
+leadRoutes.post('/links/visit', async (c) => {
+  const origin = allowedOrigin(c.env, c.req.header('origin'));
+  if (!origin) return c.json({ error: 'forbidden' }, 403);
+  const cors = { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' };
+  const ip = c.req.header('cf-connecting-ip') ?? null;
+  const limiter = c.env.LEAD_RATE_LIMIT;
+  if (limiter && !(await limiter.limit({ key: `visit:${ip ?? 'unknown'}` })).success) {
+    return c.json({ error: 'rate_limited' }, 429, cors);
+  }
+  let json: unknown;
+  try {
+    json = await c.req.json();
+  } catch {
+    return c.json({ error: 'invalid_input' }, 400, cors);
+  }
+  const parsed = linkVisitRequest.safeParse(json);
+  if (!parsed.success) return c.json({ error: 'invalid_input' }, 400, cors);
+  await c.get('deps').db.rpc('crm_record_link_visit', { slug: parsed.data.ref.toLowerCase() });
+  return c.json({ ok: true }, 200, cors);
+});

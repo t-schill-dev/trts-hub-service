@@ -28,6 +28,7 @@ import { notificationRoutes } from './routes/notifications';
 import { inboxRoutes } from './routes/inbox';
 import { weeklyUpdateRoutes } from './routes/weeklyUpdates';
 import { crmRoutes } from './routes/crm';
+import { draftRoutes } from './routes/drafts';
 import { teamRoutes } from './routes/team';
 import { documensoWebhookRoutes } from './routes/documenso';
 import { calcomWebhookRoutes } from './routes/calcom';
@@ -119,6 +120,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', requirementRoutes.admin);
   protectedApi.route('/me', weeklyUpdateRoutes.client);
   protectedApi.route('/admin', weeklyUpdateRoutes.admin);
+  protectedApi.route('/admin', draftRoutes.admin);
   protectedApi.route('/me', notificationRoutes.client);
   protectedApi.route('/admin', notificationRoutes.admin);
   protectedApi.route('/admin', inboxRoutes.admin);
