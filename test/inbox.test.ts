@@ -261,3 +261,130 @@ describe('inbox routes', () => {
     expect(thread.items.map((i: any) => i.kind).sort()).toEqual(['client', 'note', 'staff']);
   });
 });
+
+// Inbox items (migration 0088): each comment, message and task has its own read and done mark.
+describe('inbox items', () => {
+  const items = (tab = 'all', filter = 'open', q = '', adminId = OWNER) => db.rpc<any>('admin_inbox_items', { adminId, tab, filter, q, now: NOW });
+  const stepComment = async (c: { org: string; person: string; project: string }, text: string, at: string) => {
+    const step = (await one<{ id: string }>(`insert into portal.steps (project_id, type, for_whom, title, sort_order) values ($1, 'info', 'client_team', 'Sign it', 1) returning id`, [c.project])).id;
+    await pg.query(`insert into portal.step_comments (step_id, organization_id, author_person_id, body, created_at) values ($1, $2, $3, $4, $5)`, [step, c.org, c.person, text, at]);
+    return (await one<{ id: string }>(`select id from portal.step_comments where body = $1`, [text])).id;
+  };
+  const msgId = async (text: string) => (await one<{ id: string }>(`select id from portal.project_comments where body = $1`, [text])).id;
+
+  it('lists each comment, message and task apart, newest first, with tab and filter counts', async () => {
+    const a = await org('Harbor');
+    await say(a, 'A message', T(9));
+    await stepComment(a, 'A step comment', T(10));
+    await say(a, 'Make me a task', T(8));
+    await db.rpc('admin_inbox_make_task', { adminId: OWNER, commentId: await msgId('Make me a task'), dueOn: '2026-12-11', now: NOW });
+    const all = await items();
+    expect(all.items.map((i: any) => i.kind).sort()).toEqual(['comment', 'message', 'message', 'task']);
+    expect(all.items[0].createdAt >= all.items[1].createdAt).toBe(true);
+    expect(all.tabs).toEqual({ all: 4, comments: 1, messages: 2, tasks: 1 });
+    expect((await items('comments')).items.map((i: any) => i.body)).toEqual(['A step comment']);
+    expect((await items('messages')).items).toHaveLength(2);
+    const task = (await items('tasks')).items[0];
+    expect(task).toMatchObject({ kind: 'task', dueOn: '2026-12-11', done: false, read: true });
+    expect((await items('all', 'unread')).filters.unread).toBe(3);
+    expect((await items('messages', 'open')).filters).toMatchObject({ open: 2, unread: 2, done: 0 });
+  });
+
+  it('keeps read and done per item and per staff member, and a done message leaves the open list', async () => {
+    const a = await org('Harbor');
+    await say(a, 'One', T(9));
+    await say(a, 'Two', T(10));
+    const one_ = await msgId('One');
+    await db.rpc('admin_inbox_item_state', { adminId: OWNER, itemId: one_, read: true, now: NOW });
+    expect((await items('all', 'unread')).items.map((i: any) => i.body)).toEqual(['Two']);
+    expect((await items('all', 'unread', '', ASSISTANT)).items).toHaveLength(2);
+    await db.rpc('admin_inbox_item_state', { adminId: OWNER, itemId: one_, read: false, now: NOW });
+    expect((await items('all', 'unread')).items).toHaveLength(2);
+    await db.rpc('admin_inbox_item_state', { adminId: ASSISTANT, itemId: one_, done: true, now: NOW });
+    expect((await items('all', 'open', '', ASSISTANT)).items.map((i: any) => i.body)).toEqual(['Two']);
+    expect((await items('all', 'open')).items).toHaveLength(2);
+    expect((await items('all', 'done', '', ASSISTANT)).items.map((i: any) => [i.body, i.done, i.read])).toEqual([['One', true, true]]);
+    await db.rpc('admin_inbox_item_state', { adminId: ASSISTANT, itemId: one_, done: false, now: NOW });
+    expect((await items('all', 'open', '', ASSISTANT)).items).toHaveLength(2);
+    // the older per-conversation functions still agree with the per-item marks
+    expect((await list()).items[0].unread).toBe(2);
+    await refused(db.rpc('admin_inbox_item_state', { adminId: OWNER, itemId: one_ }), 'invalid_input');
+    await refused(db.rpc('admin_inbox_item_state', { adminId: OWNER, itemId: '00000000-0000-4000-8000-0000000000ff', read: true }), 'not_found');
+  });
+
+  it('waiting on you means no staff reply after it; a reply clears it', async () => {
+    const a = await org('Harbor');
+    await say(a, 'Question', T(9));
+    expect((await items('all', 'waiting')).items).toHaveLength(1);
+    await reply(a, 'Answer', T(10));
+    expect((await items('all', 'waiting')).items).toEqual([]);
+    expect((await items('all', 'open')).items).toHaveLength(1);
+  });
+
+  it('a task keeps its own done state for the team, its own read mark per person, and is edited by the owner only', async () => {
+    const a = await org('Harbor');
+    await say(a, 'Send the invoice', T(9));
+    const made = await db.rpc<any>('admin_inbox_make_task', { adminId: OWNER, commentId: await msgId('Send the invoice'), now: NOW });
+    await db.rpc('admin_inbox_update_task', { adminId: OWNER, taskId: made.id, title: 'Send the invoice today', dueOn: '2026-12-15', now: NOW });
+    expect((await items('tasks')).items[0]).toMatchObject({ body: 'Send the invoice today', dueOn: '2026-12-15' });
+    await db.rpc('admin_inbox_update_task', { adminId: OWNER, taskId: made.id, dueOn: null, now: NOW });
+    expect((await items('tasks')).items[0]).toMatchObject({ body: 'Send the invoice today', dueOn: null });
+    await db.rpc('admin_inbox_item_state', { adminId: ASSISTANT, itemId: made.id, read: false, now: NOW });
+    expect((await items('tasks', 'unread', '', ASSISTANT)).items).toHaveLength(1);
+    expect((await items('tasks', 'unread')).items).toEqual([]);
+    await refused(db.rpc('admin_inbox_item_state', { adminId: ASSISTANT, itemId: made.id, done: true }), 'not_owner');
+    await refused(db.rpc('admin_inbox_update_task', { adminId: ASSISTANT, taskId: made.id, title: 'x' }), 'not_owner');
+    await refused(db.rpc('admin_inbox_update_task', { adminId: OWNER, taskId: made.id, title: '  ' }), 'invalid_input');
+    await db.rpc('admin_inbox_item_state', { adminId: OWNER, itemId: made.id, done: true, now: NOW });
+    expect((await items('tasks')).items).toEqual([]);
+    expect((await items('tasks', 'done', '', ASSISTANT)).items.map((i: any) => i.done)).toEqual([true]);
+    expect((await one(`select done_at is not null as d from portal.crm_tasks where id = $1`, [made.id])).d).toBe(true);
+    // a task that did not come from a message is not editable here
+    const plain = (await db.rpc<any>('crm_add_task', { adminId: OWNER, organizationId: a.org, title: 'Other' })).id;
+    await refused(db.rpc('admin_inbox_update_task', { adminId: OWNER, taskId: plain, title: 'x' }), 'not_found');
+  });
+
+  it('edits and deletes a private note (owner only), and leaves archived clients and non-staff out', async () => {
+    const a = await org('Harbor');
+    const note = (await db.rpc<any>('admin_inbox_add_note', { adminId: OWNER, projectId: a.project, body: 'First', now: T(10) })).noteId;
+    await db.rpc('admin_inbox_edit_note', { adminId: OWNER, noteId: note, body: 'Changed', now: NOW });
+    expect((await db.rpc<any>('admin_inbox_thread', { adminId: OWNER, projectId: a.project })).items.map((i: any) => i.body)).toEqual(['Changed']);
+    await refused(db.rpc('admin_inbox_edit_note', { adminId: ASSISTANT, noteId: note, body: 'x' }), 'not_owner');
+    await refused(db.rpc('admin_inbox_edit_note', { adminId: OWNER, noteId: note, body: ' ' }), 'invalid_input');
+    await db.rpc('admin_inbox_edit_note', { adminId: OWNER, noteId: note, delete: true });
+    expect((await db.rpc<any>('admin_inbox_thread', { adminId: OWNER, projectId: a.project })).items).toEqual([]);
+    await refused(db.rpc('admin_inbox_edit_note', { adminId: OWNER, noteId: note, delete: true }), 'not_found');
+    await say(a, 'Hi', T(9));
+    await pg.query(`update portal.organizations set archived_at = now() where id = $1`, [a.org]);
+    expect((await items()).items).toEqual([]);
+    await refused(items('all', 'open', '', '00000000-0000-4000-8000-0000000000ff'), 'forbidden');
+    await refused(db.rpc('admin_inbox_items', { adminId: OWNER, tab: 'bogus' }), 'invalid_input');
+  });
+
+  it('routes: list, per-item state, task edit, note edit and delete, with the right doors', async () => {
+    const a = await org('Harbor');
+    await say(a, 'Can we talk Tuesday?', '2026-11-12T14:00:00Z');
+    const get = async (path: string, h = asOwner) => ((await ctx.call(path, { headers: h })) as Response);
+    const body = (await (await get('/api/admin/inbox/items?tab=messages&filter=open')).json()) as any;
+    expect(body.tabs.messages).toBe(1);
+    expect(body.items[0]).toMatchObject({ kind: 'message', read: false, done: false, waiting: true });
+    expect((await get('/api/admin/inbox/items?tab=nonsense')).status).toBe(200);
+    expect((await get('/api/admin/inbox/items', {} as any)).status).toBe(401);
+    const id = body.items[0].id;
+    expect((await ctx.post(`/api/admin/inbox/items/${id}/state`, { read: true }, asAssistant)).status).toBe(200);
+    expect((await ctx.post(`/api/admin/inbox/items/${id}/state`, {}, asAssistant)).status).toBe(400);
+    expect(((await (await get('/api/admin/inbox/items?filter=unread', asAssistant)).json()) as any).items).toEqual([]);
+    expect(((await (await get('/api/admin/inbox/items?filter=unread')).json()) as any).items).toHaveLength(1);
+    const made = (await (await ctx.post(`/api/admin/inbox/messages/${id}/task`, { dueOn: '2026-12-10' }, asOwner)).json()) as any;
+    expect((await ctx.send('PUT', `/api/admin/inbox/tasks/${made.id}`, { title: 'New title', dueOn: null }, asAssistant)).status).toBe(403);
+    expect((await ctx.send('PUT', `/api/admin/inbox/tasks/${made.id}`, { title: 'New title', dueOn: '2026-12-20', done: false }, asOwner)).status).toBe(200);
+    expect((await ctx.send('PUT', `/api/admin/inbox/tasks/${made.id}`, {}, asOwner)).status).toBe(400);
+    expect(((await (await get('/api/admin/inbox/items?tab=tasks')).json()) as any).items[0]).toMatchObject({ body: 'New title', dueOn: '2026-12-20' });
+    const note = (await (await ctx.post(`/api/admin/inbox/${a.project}/notes`, { body: 'Prefers calls' }, asOwner)).json()) as any;
+    expect((await ctx.send('PUT', `/api/admin/inbox/notes/${note.noteId}`, { body: 'Prefers email' }, asAssistant)).status).toBe(403);
+    expect((await ctx.send('PUT', `/api/admin/inbox/notes/${note.noteId}`, { body: 'Prefers email' }, asOwner)).status).toBe(200);
+    expect((await ctx.send('DELETE', `/api/admin/inbox/notes/${note.noteId}`, undefined, asAssistant)).status).toBe(403);
+    expect((await ctx.send('DELETE', `/api/admin/inbox/notes/${note.noteId}`, undefined, asOwner)).status).toBe(200);
+    expect((await ctx.send('DELETE', `/api/admin/inbox/notes/${note.noteId}`, undefined, asOwner)).status).toBe(404);
+  });
+});
