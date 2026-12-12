@@ -32,6 +32,7 @@ import { documensoWebhookRoutes } from './routes/documenso';
 import { calcomWebhookRoutes } from './routes/calcom';
 import { leadRoutes, type VerifyCaptcha } from './routes/leads';
 import { calendarRoutes } from './routes/calendar';
+import { projectsOverviewRoutes } from './routes/projectsOverview';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -120,6 +121,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', reportRoutes.admin);
   protectedApi.route('/admin', marketingRoutes.admin);
   protectedApi.route('/admin', automationRoutes.admin);
+  protectedApi.route('/admin', projectsOverviewRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/admin/crm', crmRoutes);
