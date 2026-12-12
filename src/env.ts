@@ -36,6 +36,10 @@ export interface Bindings {
   /** Secrets. R2 access key pair for the files bucket (S3 address); the file routes answer 503 without them. */
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
+  /** Text, set in the Cloudflare dashboard: the Books (Ledgerline) worker address plus /api/v1. */
+  LEDGERLINE_API_URL?: string;
+  /** Secret. Read-only token made in Books under Settings > TRTS hub access. */
+  LEDGERLINE_API_TOKEN?: string;
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Address staff use (hub.), in staff emails and for the address check. */
