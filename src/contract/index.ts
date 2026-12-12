@@ -175,6 +175,8 @@ export const stepItem = z.object({
   reminderDaysBefore: z.number().int().min(1).max(14).nullable().optional(),
   /** Template only: the Add client wizard leaves this step out unless the owner ticks it. */
   startsOff: z.boolean().optional(),
+  /** Service templates: days after the kickoff date this step is due (0 = kickoff day). */
+  dueDayOffset: z.number().int().min(0).max(730).nullish(),
 });
 
 export const stepList = z.array(stepItem).min(1).max(MAX_STEPS);
@@ -208,6 +210,7 @@ export const createClientRequest = z
     steps: stepList,
     /** Signing tool of the agreement link (counted per month). */
     signingProvider: z.enum(SIGNING_PROVIDERS).default('pandadoc'),
+    kickoffDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     send: z.boolean().default(false),
   })
   .superRefine((b, ctx) => {
@@ -243,6 +246,8 @@ export const startProjectRequest = z.object({
     .default({}),
   steps: stepList,
   signingProvider: z.enum(SIGNING_PROVIDERS).default('pandadoc'),
+  /** Steps that carry dueDayOffset get real due dates counted from this day (YYYY-MM-DD); default today. */
+  kickoffDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 export const startProjectResponse = z.object({ projectId: id });
 
@@ -1373,6 +1378,65 @@ export const clientInboxThreadResponse = z.object({
 });
 export type ClientInboxResponse = z.output<typeof clientInboxResponse>;
 export type ClientInboxThreadResponse = z.output<typeof clientInboxThreadResponse>;
+// ------------------------------------------------------------------- staff Inbox (0080 to 0082)
+export const inboxStatus = z.enum(['all', 'unread', 'waiting']);
+/** GET /admin/inbox?status=&q=: one row per client conversation (a project). Counts are for the three tabs. */
+export const inboxListResponse = z.object({
+  counts: z.object({ all: z.coerce.number(), unread: z.coerce.number(), waiting: z.coerce.number() }),
+  items: z.array(
+    z.object({
+      projectId: z.string(),
+      organizationId: z.string(),
+      organizationName: z.string(),
+      projectName: z.string(),
+      snippet: z.string(),
+      lastFromClient: z.boolean(),
+      lastAuthorName: z.string().nullable(),
+      lastArea: inboxArea,
+      lastAt: z.string(),
+      unread: z.coerce.number(),
+    }),
+  ),
+});
+/** GET /admin/inbox/:projectId: one conversation, oldest first. kind note = a private note (staff only). */
+export const inboxThreadResponse = z.object({
+  projectId: z.string(),
+  projectName: z.string(),
+  closed: z.boolean(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+  done: z.boolean(),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(['client', 'staff', 'note']),
+      area: z.enum(['message', 'step', 'deliverable', 'requirement', 'note']),
+      context: z.string().nullable(),
+      body: z.string(),
+      createdAt: z.string(),
+      authorName: z.string().nullable(),
+      read: z.boolean(),
+      taskId: z.string().nullable(),
+    }),
+  ),
+});
+/** POST /admin/inbox/:projectId/read */
+export const inboxReadRequest = z.object({ read: z.boolean() });
+/** POST /admin/inbox/:projectId/done */
+export const inboxDoneRequest = z.object({ done: z.boolean() });
+/** POST /admin/inbox/:projectId/notes: a private note, never shown to a client. */
+export const inboxNoteRequest = z.object({ body: requiredText(4000) });
+export const inboxNoteResponse = z.object({ noteId: z.string() });
+/** POST /admin/inbox/messages/:id/task (owner only): a Today task that leads back to the message. */
+export const inboxTaskRequest = z.object({ dueOn: isoDate.nullish().transform((s) => s ?? null) });
+export const inboxTaskResponse = z.object({ id: z.string(), existing: z.boolean() });
+/** GET /admin/inbox/task-links: where each open task made from a message leads. */
+export const inboxTaskLinksResponse = z.object({
+  links: z.array(z.object({ taskId: z.string(), projectId: z.string(), commentId: z.string() })),
+});
+export type InboxListResponse = z.output<typeof inboxListResponse>;
+export type InboxThreadResponse = z.output<typeof inboxThreadResponse>;
+
 /** POST /admin/deliverables/:id/move (owner only). */
 export const moveDeliverableRequest = z.object({ direction: z.enum(['up', 'down']) });
 
@@ -1627,8 +1691,11 @@ export const fileRecord = z.object({
   expiresAt: z.string().nullable().optional(),
   /** Set once the stored file has been deleted; the record stays, the download does not. */
   expiredAt: z.string().nullable().optional(),
+  /** The step the file is for (the document request or agreement step it answers); null when none. */
+  forStepId: z.string().nullable().optional(),
+  forStep: z.string().nullable().optional(),
 });
-export const filesResponse = z.object({ files: z.array(fileRecord) });
+export const filesResponse = z.object({ files: z.array(fileRecord), outstanding: z.array(z.lazy(() => outstandingFile)).optional() });
 /** Ask to upload. The API checks name, size and type, then answers with a short-lived link. */
 export const startUploadRequest = z.object({
   name: requiredText(200),
@@ -1658,8 +1725,12 @@ export const downloadLogResponse = z.object({
 
 /** A timing key: one of the starter rows above, or "own_" plus letters and digits for a row the owner added. */
 export const followUpKey = z.string().regex(/^[a-z0-9_]{1,40}$/);
-export const AUTOMATION_TRIGGERS = ['lead_stage', 'call_booked', 'proposal_sent', 'step_done', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid', 'call_cancelled', 'call_missed', 'deal_quiet'] as const;
-export const AUTOMATION_ACTIONS = ['send_email', 'create_task', 'notify_owner'] as const;
+export const AUTOMATION_TRIGGERS = ['lead_stage', 'call_booked', 'proposal_sent', 'step_done', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid', 'call_cancelled', 'call_missed', 'deal_quiet', 'file_uploaded', 'step_overdue', 'client_message', 'stage_completed'] as const;
+export const AUTOMATION_ACTIONS = ['send_email', 'create_task', 'notify_owner', 'change_stage', 'add_steps_from_template'] as const;
+/** Settings of the two project actions. change_stage moves a project out of onboarding into the Project stage. add_steps_from_template adds the steps of one step list. */
+export const changeStageConfig = z.object({ phase: z.literal('project') });
+export const addStepsConfig = z.object({ templateId: id });
+export const automationActionConfig = z.union([changeStageConfig, addStepsConfig, z.object({})]);
 export const AUTOMATION_STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost'] as const;
 
 export const automationRule = z.object({
@@ -1679,6 +1750,10 @@ export const automationRule = z.object({
   taskTitle: z.string().nullable(),
   /** The row of Settings > Follow-up timing this rule follows (its wait is edited there), or null. */
   timingKey: z.string().nullable(),
+  /** change_stage: {phase}. add_steps_from_template: {templateId}. Otherwise empty. */
+  actionConfig: automationActionConfig.default({}),
+  /** The step list's name, for add_steps_from_template. */
+  actionTemplateName: z.string().nullable().default(null),
   lastRunAt: timestamp.nullable(),
 });
 export const automationTemplate = z.object({ id, name: z.string(), subject: z.string(), body: z.string(), usedBy: z.number().int() });
@@ -1689,7 +1764,7 @@ export const automationLogRow = z.object({
   contact: z.string(),
   trigger: z.string(),
   action: z.string(),
-  result: z.enum(['sent', 'task_created', 'owner_notified', 'skipped', 'failed']),
+  result: z.enum(['sent', 'task_created', 'owner_notified', 'skipped', 'failed', 'stage_changed', 'steps_added']),
   reason: z.string().nullable(),
   at: timestamp,
 });
@@ -1700,6 +1775,8 @@ export const automationsResponse = z.object({
   lostKeepDays: z.number().int(),
   rules: z.array(automationRule),
   templates: z.array(automationTemplate),
+  /** The step lists the "add steps" action can use. */
+  stepLists: z.array(z.object({ id, name: z.string() })).default([]),
   log: z.array(automationLogRow),
 });
 const optionalChoice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values).nullish().transform((v) => v ?? null);
@@ -1720,8 +1797,11 @@ export const saveAutomationRuleRequest = z
     taskTitle: optionalWord(200),
     /** A row of the follow-up timing list: the rule follows its days. Null: the rule keeps its own waitDays. */
     timingKey: followUpKey.nullish().transform((v) => v ?? null),
+    actionConfig: automationActionConfig.nullish().transform((v) => v ?? {}),
   })
   .superRefine((b, ctx) => {
+    if (b.action === 'change_stage' && !changeStageConfig.safeParse(b.actionConfig).success) ctx.addIssue({ code: 'custom', path: ['actionConfig'], message: 'pick the stage' });
+    if (b.action === 'add_steps_from_template' && !addStepsConfig.safeParse(b.actionConfig).success) ctx.addIssue({ code: 'custom', path: ['actionConfig'], message: 'pick a step list' });
     if ((b.trigger === 'lead_stage' || b.trigger === 'deal_quiet') !== (b.triggerStage !== null)) ctx.addIssue({ code: 'custom', path: ['triggerStage'], message: 'a stage goes with "a lead moves to a stage" and "a deal goes quiet" only' });
     if (b.action === 'send_email' && !b.templateId) ctx.addIssue({ code: 'custom', path: ['templateId'], message: 'pick an email' });
     if (b.action === 'create_task' && !b.taskTitle) ctx.addIssue({ code: 'custom', path: ['taskTitle'], message: 'say what the task is' });
@@ -1741,7 +1821,7 @@ export const doNotContactResponse = z.object({ doNotContact: z.boolean() });
 
 // ---------------------------------------------------------------- Follow-up timing (Settings, and the contact card)
 
-export const FOLLOW_UP_KEYS = ['call_thankyou', 'proposal_checkin', 'call_rebook', 'quiet_qualified', 'quiet_proposal', 'quiet_lead', 'review_request', 'referral_ask'] as const;
+export const FOLLOW_UP_KEYS = ['call_thankyou', 'proposal_checkin', 'call_rebook', 'quiet_qualified', 'quiet_proposal', 'quiet_lead', 'review_request', 'referral_ask', 'step_nudge'] as const;
 export const followUpTiming = z.object({
   key: followUpKey,
   label: z.string(),
@@ -1790,3 +1870,128 @@ export const setContactFollowUpRequest = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('none') }),
 ]);
 export const callMissedResponse = z.object({ ok: z.literal(true) });
+
+// ----------------------------------------------------- Projects overview and files context
+
+/** The five fixed milestones on the staff Projects overview, always in this order. */
+export const PROJECT_MILESTONES = ['contract_signed', 'intake_received', 'kickoff_done', 'first_deliverable_shared', 'invoice_paid'] as const;
+export const projectMilestone = z.object({
+  key: z.enum(PROJECT_MILESTONES),
+  done: z.boolean(),
+  /** When it was done, if known. */
+  doneOn: z.string().nullable(),
+});
+export const projectOverviewRow = z.object({
+  projectId: z.string(),
+  organizationId: z.string(),
+  clientName: z.string(),
+  projectName: z.string(),
+  phase: projectPhase,
+  clientStatus: clientStatus,
+  nextStep: z.string().nullable(),
+  /** Who has the ball: the client, the owner, or nobody (no open step). */
+  waitingOn: z.enum(['client', 'owner']).nullable(),
+  openSteps: z.number(),
+  overdueSteps: z.number(),
+  lastActivityAt: z.string().nullable(),
+  milestones: z.array(projectMilestone).length(PROJECT_MILESTONES.length),
+});
+/** GET /admin/projects/overview?activeOnly=1|0 (staff read). Default: active only. */
+export const projectsOverviewResponse = z.object({ projects: z.array(projectOverviewRow) });
+export type ProjectOverviewRow = z.output<typeof projectOverviewRow>;
+
+/** A document the client has been asked for and has not sent yet. */
+export const outstandingFile = z.object({
+  id: z.string(),
+  label: z.string(),
+  stepId: z.string(),
+  forStep: z.string(),
+  projectId: z.string(),
+  projectName: z.string(),
+});
+export type OutstandingFile = z.output<typeof outstandingFile>;
+
+// ------------------------------------------------------------------- project templates, intake, stage plan
+const kickoffDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** One step of a service template; dueDayOffset counts from the kickoff date. */
+export const templateItem = z.object({
+  type: z.enum(STEP_TYPES),
+  forWhom: z.enum(FOR_WHOM),
+  title: z.string(),
+  body: z.string(),
+  link: z.string().nullable(),
+  linkSlot: z.enum(LINK_SLOTS).nullable(),
+  reminderDaysBefore: z.number().int().nullable().default(2),
+  dueDayOffset: z.number().int().nullable().default(null),
+});
+export const templateSummary = z.object({
+  id: z.string(),
+  name: z.string(),
+  service: z.string(),
+  description: z.string(),
+  stepCount: z.number().int(),
+  updatedAt: timestamp,
+});
+/** GET /admin/templates */
+export const templatesResponse = z.object({ templates: z.array(templateSummary) });
+/** GET /admin/templates/:id */
+export const templateResponse = z.object({
+  id: z.string(),
+  name: z.string(),
+  service: z.string(),
+  description: z.string(),
+  updatedAt: timestamp,
+  items: z.array(templateItem),
+});
+/** POST /admin/templates (new) and PUT /admin/templates/:id (replace). */
+export const saveTemplateRequest = z.object({
+  service: requiredText(80),
+  description: optionalText(1000),
+  items: stepList,
+});
+export const saveTemplateResponse = z.object({ id: z.string() });
+/** POST /admin/projects/:id/apply-template: copy the template's steps into the project. */
+export const applyTemplateRequest = z.object({ templateId: id, kickoffDate: kickoffDay.optional() });
+export const applyTemplateResponse = z.object({ added: z.number().int(), kickoffDate: z.string() });
+
+/** One saved Tally submission: cleaned question and answer text. */
+export const intakeAnswer = z.object({ label: z.string(), value: z.string() });
+export const intakeAnswersResponse = z.object({
+  submissions: z.array(z.object({ id: z.string(), createdAt: timestamp, answers: z.array(intakeAnswer) })),
+});
+
+export const STAGE_KEYS = ['onboarding', 'project', 'closed'] as const;
+export const stageWindow = z.object({
+  phase: z.enum(STAGE_KEYS),
+  text: z.string(),
+  movedFrom: z.string().nullable(),
+  movedAt: timestamp.nullable(),
+});
+/** GET /admin/projects/:id/stage-windows and the answer to PUT. */
+export const stageWindowsResponse = z.object({ windows: z.array(stageWindow) });
+/** PUT /admin/projects/:id/stage-windows/:phase: empty text clears the window. */
+export const setStageWindowRequest = z.object({ text: z.string().trim().max(80) });
+/** GET /me/stage-plan */
+export const stagePlanResponse = z.object({
+  project: z.object({ phase: z.enum(STAGE_KEYS) }).nullable(),
+  windows: z.array(stageWindow).default([]),
+});
+export const STAGE_EMAIL_CHOICES = ['off', 'act', 'every'] as const;
+export const stageEmailSetting = z.object({ choice: z.enum(STAGE_EMAIL_CHOICES) });
+export const setStageEmailRequest = z.object({ choice: z.enum(STAGE_EMAIL_CHOICES) });
+
+// ---------------------------------------------------------------- Daily brief (Today card and one email to the owner)
+
+const briefItem = z.object({ title: z.string(), organization: z.string().nullable(), at: z.string().nullable() });
+const briefList = z.object({ count: z.number().int(), items: z.array(briefItem) });
+export const dailyBrief = z.object({
+  waitingOnYou: z.object({ tasks: briefList, steps: briefList, followUps: briefList, messages: briefList }),
+  waitingOnClients: z.object({ steps: briefList, reviews: briefList }),
+  dueSoon: z.object({ steps: briefList, calls: briefList }),
+});
+export type DailyBrief = z.output<typeof dailyBrief>;
+/** GET /admin/daily-brief: the brief now, and whether the morning email is On. */
+export const dailyBriefResponse = z.object({ emailOn: z.boolean(), brief: dailyBrief });
+/** POST /admin/daily-brief (owner): switch the morning email on or off. */
+export const setDailyBriefRequest = z.object({ emailOn: z.boolean() });

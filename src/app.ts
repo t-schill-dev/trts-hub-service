@@ -25,13 +25,17 @@ import { approvalsExportRoutes } from './routes/approvalsExport';
 import { reportRoutes } from './routes/reports';
 import { marketingRoutes } from './routes/marketing';
 import { notificationRoutes } from './routes/notifications';
+import { inboxRoutes } from './routes/inbox';
 import { weeklyUpdateRoutes } from './routes/weeklyUpdates';
 import { crmRoutes } from './routes/crm';
 import { teamRoutes } from './routes/team';
 import { documensoWebhookRoutes } from './routes/documenso';
 import { calcomWebhookRoutes } from './routes/calcom';
+import { tallyWebhookRoutes } from './routes/tally';
+import { templateRoutes } from './routes/templates';
 import { leadRoutes, type VerifyCaptcha } from './routes/leads';
 import { calendarRoutes } from './routes/calendar';
+import { projectsOverviewRoutes } from './routes/projectsOverview';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -95,6 +99,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   // Public, but checked by its own shared secret (see routes/documenso.ts).
   app.route('/api/webhooks', documensoWebhookRoutes);
   app.route('/api/webhooks', calcomWebhookRoutes);
+  app.route('/api/webhooks', tallyWebhookRoutes);
   // Public website intake, checked by origin, Turnstile and a honeypot (routes/leads.ts).
   app.route('/api/public', leadRoutes);
 
@@ -116,12 +121,16 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', weeklyUpdateRoutes.admin);
   protectedApi.route('/me', notificationRoutes.client);
   protectedApi.route('/admin', notificationRoutes.admin);
+  protectedApi.route('/admin', inboxRoutes.admin);
   protectedApi.route('/admin', approvalsExportRoutes.admin);
   protectedApi.route('/admin', reportRoutes.admin);
   protectedApi.route('/admin', marketingRoutes.admin);
   protectedApi.route('/admin', automationRoutes.admin);
+  protectedApi.route('/admin', projectsOverviewRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
+  protectedApi.route('/me', templateRoutes.client);
+  protectedApi.route('/admin', templateRoutes.admin);
   protectedApi.route('/admin/crm', crmRoutes);
   protectedApi.route('/admin/team', teamRoutes);
   protectedApi.route('/admin/calendar', calendarRoutes);

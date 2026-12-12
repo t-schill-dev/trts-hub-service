@@ -17,6 +17,11 @@ export interface Bindings {
    * the x-cal-signature-256 header). Without it the Cal.com webhook refuses every call.
    */
   CALCOM_WEBHOOK_SECRET?: string;
+  /**
+   * Secret. Tally signs each webhook body with this signing secret (HMAC SHA-256, base64, sent in the
+   * Tally-Signature header). Without it the intake webhook refuses every call.
+   */
+  TALLY_SIGNING_SECRET?: string;
   /** Secret. Cloudflare Turnstile secret key; the public lead route refuses without it. */
   TURNSTILE_SECRET?: string;
   /** Secret. Website origins allowed to post leads, comma separated (no paths). */

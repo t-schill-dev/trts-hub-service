@@ -247,6 +247,22 @@ Setup, per environment:
 2. In Cal.com, Settings, Developer, Webhooks, add `https://<worker-address>/api/webhooks/calcom`, set the same
    value as the secret, and tick Booking created, Booking rescheduled and Booking cancelled.
 
+## Tally webhook (intake answers)
+
+Tally sends each form submission to `POST /api/webhooks/tally`. The route is public but verifies the
+`Tally-Signature` header (HMAC SHA-256 of the raw body, base64) against the `TALLY_SIGNING_SECRET` Worker
+secret, in constant time, before reading anything. Without that secret every call is refused with 503.
+The respondent is matched by the email answer (a contact, else a portal person). The answers are saved for
+staff only (`GET /api/admin/clients/:id/intake-answers`), as a private note "What their project is about"
+and as a timeline line without the answers. Markup and control characters are removed and sizes are limited;
+answers are never logged. Tally's event id is the replay key, so a redelivered event is stored once. An
+event with no email answer, or no matching record, is acknowledged and nothing is kept.
+
+Setup, per environment:
+1. `npx wrangler secret put TALLY_SIGNING_SECRET --env uat` (the signing secret from the webhook's settings in Tally).
+2. In Tally, the intake form, Integrations, Webhooks, add `https://<worker-address>/api/webhooks/tally`, set
+   the signing secret, and tick Form response.
+
 ## Website messages (public lead intake)
 
 `POST /api/public/leads` takes the business website's contact form and price
