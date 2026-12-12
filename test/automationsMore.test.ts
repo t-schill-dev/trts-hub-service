@@ -7,7 +7,7 @@ import { DbError } from '../src/lib/db';
 import { FakeMailer, setup, testSite } from './helpers';
 import { freshDatabase, PgDb } from './pgDb';
 
-// More Automations (migrations 0087, 0088): file uploaded, step overdue, client message, stage completed; the
+// More Automations (migrations 0086, 0087): file uploaded, step overdue, client message, stage completed; the
 // change-stage and add-steps actions; once-only on repeated runs; the daily brief. Real migrations, in-memory Postgres.
 const apply = vi.hoisted(() => ({ fn: null as null | ((...a: unknown[]) => Promise<unknown>) }));
 vi.mock('../src/lib/automationTemplates', async (orig) => {
@@ -338,7 +338,7 @@ describe('daily brief', () => {
 
   it('the new functions only change the one settings row, with WHERE clauses', async () => {
     const { readFileSync } = await import('node:fs');
-    for (const f of ['0087_automation_triggers_actions.sql', '0088_daily_brief.sql']) {
+    for (const f of ['0086_automation_triggers_actions.sql', '0087_daily_brief.sql']) {
       const sql = readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), 'utf8').replace(/--[^\n]*/g, '');
       for (const u of sql.match(/\bupdate\s+portal\.\w+\s+set[^;]*;/gi) ?? []) expect(u, `${f}: ${u}`).toMatch(/\bwhere\b/i);
     }

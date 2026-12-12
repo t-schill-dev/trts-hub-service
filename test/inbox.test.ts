@@ -4,7 +4,7 @@ import { DbError } from '../src/lib/db';
 import { setup } from './helpers';
 import { freshDatabase, PgDb } from './pgDb';
 
-// The staff Inbox (migrations 0080 to 0082), on the real migrations in an in-memory Postgres.
+// The staff Inbox (migrations 0079 to 0081), on the real migrations in an in-memory Postgres.
 const OWNER = '00000000-0000-4000-8000-000000000001';
 const ASSISTANT = '00000000-0000-4000-8000-000000000002';
 const owner = 'owner@trts.example';
