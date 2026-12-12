@@ -1,5 +1,6 @@
 import type { Deps } from '../app';
 import { applyTemplateToProject, TemplatesNotAvailableError } from './automationTemplates';
+import { DbError } from './db';
 import { planRuns, type EventFacts, type RuleFacts } from './automationRules';
 
 // Automations run from the Worker's 5-minute schedule, like reminders. Without a mailer (RESEND_API_KEY not
@@ -57,8 +58,8 @@ export async function runAutomations(deps: Deps): Promise<number> {
         await applyTemplateToProject(deps, { projectId: m.projectId, templateId: m.templateId });
         ok = true;
       } catch (err) {
-        permanent = err instanceof TemplatesNotAvailableError;
-        console.error(permanent ? 'automation: step lists are not available yet' : 'automation: adding steps failed');
+        permanent = err instanceof TemplatesNotAvailableError || err instanceof DbError;
+        console.error(permanent ? 'automation: template steps refused' : 'automation: adding steps failed');
       }
       await deps.db.rpc('automation_result', { queueId: m.id, sent: ok, permanent, reason: permanent ? 'not_available' : undefined, now });
       continue;

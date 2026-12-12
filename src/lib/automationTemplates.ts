@@ -1,9 +1,7 @@
 import type { Deps } from '../app';
+import { applyTemplateToProject as applyTemplate } from './templates';
 
-// The "add the steps of a step list" automation action calls applyTemplateToProject. The real function is written
-// with the step lists feature (another branch); until it is wired in, this stand-in refuses with a clear error, and
-// the run log records "not_available" instead of pretending the steps were added. To wire it: replace the body of
-// applyTemplateToProject below (or re-export the real one under the same name and signature).
+// The "add steps from a template" automation action calls applyTemplateToProject, which delegates to lib/templates.
 
 export interface ApplyTemplateInput {
   projectId: string;
@@ -22,7 +20,8 @@ export class TemplatesNotAvailableError extends Error {
   }
 }
 
-/** Must be safe to run twice for the same project and list (the queue already makes it once per rule and event). */
-export async function applyTemplateToProject(_deps: Deps, _input: ApplyTemplateInput): Promise<ApplyTemplateResult> {
-  throw new TemplatesNotAvailableError();
+/** Adds a template's steps to a project through the shared function (steps are copies; refuses a closed project). */
+export async function applyTemplateToProject(deps: Deps, input: ApplyTemplateInput): Promise<ApplyTemplateResult> {
+  const r = await applyTemplate(deps.db, { projectId: input.projectId, templateId: input.templateId, now: deps.now() });
+  return { added: r.added };
 }
