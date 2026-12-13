@@ -45,3 +45,22 @@ describe('books read-only view', () => {
     expect(await r.json()).toEqual({ error: 'books_unavailable' });
   });
 });
+
+describe('books through the service binding', () => {
+  it('calls the Books worker through LEDGERLINE and never needs its web address', async () => {
+    const seen: { url: string; auth: string | null }[] = [];
+    const LEDGERLINE = {
+      fetch: async (req: Request) => {
+        seen.push({ url: req.url, auth: req.headers.get('authorization') });
+        return new Response(JSON.stringify({ total: 2 }), { status: 200 });
+      },
+    };
+    ctx = setup({ env: { LEDGERLINE_API_TOKEN: 'llb_test', LEDGERLINE } as never });
+    ctx.directory.admins.push({ id: OWNER, authUserId: 'user-o@trts.example', email: 'o@trts.example', role: 'owner' });
+    ctx.auth.verifiedFactors.set('user-o@trts.example', 'f1');
+    const r = await get('accounts');
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ total: 2 });
+    expect(seen).toEqual([{ url: 'https://books.internal/api/v1/accounts', auth: 'Bearer llb_test' }]);
+  });
+});

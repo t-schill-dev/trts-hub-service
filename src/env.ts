@@ -40,6 +40,11 @@ export interface Bindings {
   LEDGERLINE_API_URL?: string;
   /** Secret. Read-only token made in Books under Settings > TRTS hub access. */
   LEDGERLINE_API_TOKEN?: string;
+  /**
+   * Service binding to the Books worker (Settings > Bindings, name LEDGERLINE, service ledgerline-ai).
+   * Used when set: a Worker cannot call another Worker's web address on the same account or zone.
+   */
+  LEDGERLINE?: { fetch(request: Request): Promise<Response> };
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Address staff use (hub.), in staff emails and for the address check. */
