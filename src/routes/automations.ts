@@ -11,6 +11,9 @@ const admin = new Hono<AppEnv>();
 admin.use('/automations', requireAdmin, requireAal2);
 admin.use('/automations/*', requireAdmin, requireAal2);
 admin.use('/clients/:id/do-not-contact', requireAdmin, requireAal2);
+admin.use('/daily-brief', requireAdmin, requireAal2);
+admin.use('/job-flags', requireAdmin, requireAal2);
+admin.use('/job-flags/*', requireAdmin, requireAal2);
 admin.use('/follow-up-timing', requireAdmin, requireAal2);
 admin.use('/follow-up-timing/*', requireAdmin, requireAal2);
 admin.use('/clients/:id/follow-up', requireAdmin, requireAal2);
@@ -30,6 +33,20 @@ admin.delete('/automations/rules/:id', requireOwner, handle(async (c) => screen(
 admin.post('/automations/templates', requireOwner, handle(async (c) => screen(c, 'admin_save_automation_template', await body(c, api.saveAutomationTemplateRequest), 201)()));
 admin.put('/automations/templates/:id', requireOwner, handle(async (c) => screen(c, 'admin_save_automation_template', { ...(await body(c, api.saveAutomationTemplateRequest)), id: pathId(c) })()));
 admin.delete('/automations/templates/:id', requireOwner, handle(async (c) => screen(c, 'admin_archive_automation_template', { id: pathId(c) })()));
+// Daily brief: any staff member reads it (the Today card); only the owner switches the morning email.
+admin.get('/daily-brief', handle(async (c) => send(c, api.dailyBriefResponse, await rpc(c, 'admin_daily_brief'))));
+admin.post('/daily-brief', requireOwner, handle(async (c) => send(c, api.dailyBriefResponse, await rpc(c, 'admin_set_daily_brief', await body(c, api.setDailyBriefRequest)))));
+// Scheduled job flags: any staff member reads them and presses Got it; only the owner switches the daily email.
+admin.get('/job-flags', handle(async (c) => send(c, api.jobFlagsResponse, await rpc(c, 'admin_job_flags'))));
+admin.post('/job-flags/email', requireOwner, handle(async (c) => send(c, api.jobFlagsResponse, await rpc(c, 'admin_set_job_alert_email', await body(c, api.setJobAlertEmailRequest)))));
+admin.post(
+  '/job-flags/:job/ack',
+  handle(async (c) => {
+    const job = /^[a-z_]{1,40}$/.exec(c.req.param('job') ?? '')?.[0];
+    if (!job) return c.json({ error: 'not_found' }, 404);
+    return send(c, api.jobFlagsResponse, await rpc(c, 'admin_job_flag_ack', { job }));
+  }),
+);
 admin.get(
   '/clients/:id/do-not-contact',
   handle(async (c) => {

@@ -2,8 +2,8 @@
 // Given a rule and an event (with the facts about the contact), it says whether the rule fires and when.
 // The database applies the same safety checks again when the work is claimed (portal.automation_due).
 
-export const TRIGGERS = ['lead_stage', 'call_booked', 'proposal_sent', 'step_done', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid', 'call_cancelled', 'call_missed', 'deal_quiet'] as const;
-export const ACTIONS = ['send_email', 'create_task', 'notify_owner'] as const;
+export const TRIGGERS = ['lead_stage', 'call_booked', 'proposal_sent', 'step_done', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid', 'call_cancelled', 'call_missed', 'deal_quiet', 'file_uploaded', 'step_overdue', 'client_message', 'stage_completed'] as const;
+export const ACTIONS = ['send_email', 'create_task', 'notify_owner', 'change_stage', 'add_steps_from_template'] as const;
 export const STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost'] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 export type Action = (typeof ACTIONS)[number];
@@ -26,7 +26,7 @@ export interface EventFacts {
   seq: number;
   kind: Trigger;
   organizationId: string;
-  detail: { stage?: string; startsAt?: string; dealId?: string; lastActivityAt?: string };
+  detail: { stage?: string; startsAt?: string; dealId?: string; lastActivityAt?: string; projectId?: string; stepId?: string };
   occurredAt: string;
   contact: {
     lifecycle: 'lead' | 'client';

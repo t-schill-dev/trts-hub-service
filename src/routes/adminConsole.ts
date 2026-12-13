@@ -229,7 +229,7 @@ adminConsoleRoutes.post(
       link: s.link ?? (s.linkSlot ? (b.links[s.linkSlot] ?? null) : null),
       signingProvider: s.linkSlot === 'agreement' ? b.signingProvider : null,
     }));
-    const created = await c.get('deps').db.rpc('admin_start_project', {
+    const created = await c.get('deps').db.rpc<{ projectId: string }>('admin_start_project', {
       adminId: adminId(c),
       organizationId,
       project: b.project,
@@ -237,9 +237,18 @@ adminConsoleRoutes.post(
       steps,
       now: nowIso(c),
     });
+    await setDueDates(c, created.projectId, steps, b.kickoffDate);
     return send(c, api.startProjectResponse, created, 201);
   }),
 );
+
+/** Steps copied from a service template carry dueDayOffset: turn those into real dates from the kickoff day. */
+async function setDueDates(c: Ctx, projectId: string, items: { dueDayOffset?: number | null }[], kickoffDate?: string) {
+  if (!items.some((s) => s.dueDayOffset != null)) return;
+  const today = new Date(c.get('deps').now().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const fallback = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  await c.get('deps').db.rpc('set_step_due_dates', { projectId, items, kickoffDate: kickoffDate ?? fallback });
+}
 
 /** Add client wizard. Saves a draft; with send: true also sends the invitations. */
 adminConsoleRoutes.post(
@@ -265,6 +274,8 @@ adminConsoleRoutes.post(
       steps,
       now: nowIso(c),
     });
+
+    await setDueDates(c, created.projectId, steps, b.kickoffDate);
 
     const r = api.createClientResponse;
     if (!b.send) return send(c, r, { ...created, status: 'draft' }, 201);

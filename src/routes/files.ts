@@ -101,8 +101,12 @@ const personId = (c: Ctx) => c.get('person')!.id;
 client.get(
   '/files',
   handle(async (c) => {
-    const files = await c.get('deps').db.rpc<unknown[]>('client_list_documents', { personId: personId(c) });
-    return send(c, api.filesResponse, { files });
+    const db = c.get('deps').db;
+    const [files, outstanding] = await Promise.all([
+      db.rpc<unknown[]>('client_list_documents', { personId: personId(c) }),
+      db.rpc<unknown[]>('client_list_outstanding_files', { personId: personId(c) }),
+    ]);
+    return send(c, api.filesResponse, { files, outstanding });
   }),
 );
 client.post(
@@ -141,11 +145,13 @@ const adminId = (c: Ctx) => c.get('admin')!.id;
 admin.get(
   '/clients/:id/files',
   handle(async (c) => {
-    const files = await c.get('deps').db.rpc<unknown[]>('admin_list_documents', {
-      adminId: adminId(c),
-      organizationId: pathId(c),
-    });
-    return send(c, api.filesResponse, { files });
+    const args = { adminId: adminId(c), organizationId: pathId(c) };
+    const db = c.get('deps').db;
+    const [files, outstanding] = await Promise.all([
+      db.rpc<unknown[]>('admin_list_documents', args),
+      db.rpc<unknown[]>('admin_list_outstanding_files', args),
+    ]);
+    return send(c, api.filesResponse, { files, outstanding });
   }),
 );
 admin.get(

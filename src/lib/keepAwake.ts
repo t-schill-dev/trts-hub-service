@@ -17,13 +17,15 @@ export function isKeepAwakeTime(now: Date): boolean {
   return now.getUTCHours() === 9 && now.getUTCMinutes() < 5;
 }
 
-/** Returns true when the database answered; false when it did not or it was not time. */
-export async function runKeepAwake(
+/** What one tick did: nothing (not the time), a good answer, or a failure with a short reason code. */
+export type KeepAwakeOutcome = { ran: false } | { ran: true; ok: true } | { ran: true; ok: false; reason: string };
+
+export async function keepAwakeOutcome(
   env: KeepAwakeEnv,
   now: Date,
   fetchFn: typeof fetch = fetch,
-): Promise<boolean> {
-  if (!isKeepAwakeTime(now)) return false;
+): Promise<KeepAwakeOutcome> {
+  if (!isKeepAwakeTime(now)) return { ran: false };
   try {
     const res = await fetchFn(`${env.SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/people?select=id&limit=1`, {
       headers: { apikey: env.SUPABASE_ANON_KEY, 'Accept-Profile': 'portal' },
@@ -32,12 +34,22 @@ export async function runKeepAwake(
     const body = (await res.text()).slice(0, 200);
     if (res.status === 200 || body.includes('42501')) {
       console.log(`Keep-awake: the database answered (status ${res.status}).`);
-      return true;
+      return { ran: true, ok: true };
     }
     console.error(`Keep-awake: the database did not answer as expected (status ${res.status}). It may be paused: open Supabase and click Restore project.`);
-    return false;
+    return { ran: true, ok: false, reason: `status_${res.status}` };
   } catch (err) {
     console.error('Keep-awake: the request failed.', err instanceof Error ? err.message : err);
-    return false;
+    return { ran: true, ok: false, reason: 'no_answer' };
   }
+}
+
+/** Returns true when the database answered; false when it did not or it was not time. */
+export async function runKeepAwake(
+  env: KeepAwakeEnv,
+  now: Date,
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  const o = await keepAwakeOutcome(env, now, fetchFn);
+  return o.ran && o.ok;
 }

@@ -17,6 +17,11 @@ export interface Bindings {
    * the x-cal-signature-256 header). Without it the Cal.com webhook refuses every call.
    */
   CALCOM_WEBHOOK_SECRET?: string;
+  /**
+   * Secret. Tally signs each webhook body with this signing secret (HMAC SHA-256, base64, sent in the
+   * Tally-Signature header). Without it the intake webhook refuses every call.
+   */
+  TALLY_SIGNING_SECRET?: string;
   /** Secret. Cloudflare Turnstile secret key; the public lead route refuses without it. */
   TURNSTILE_SECRET?: string;
   /** Secret. Website origins allowed to post leads, comma separated (no paths). */
@@ -31,6 +36,15 @@ export interface Bindings {
   /** Secrets. R2 access key pair for the files bucket (S3 address); the file routes answer 503 without them. */
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
+  /** Text, set in the Cloudflare dashboard: the Books (Ledgerline) worker address plus /api/v1. */
+  LEDGERLINE_API_URL?: string;
+  /** Secret. Read-only token made in Books under Settings > TRTS hub access. */
+  LEDGERLINE_API_TOKEN?: string;
+  /**
+   * Service binding to the Books worker (Settings > Bindings, name LEDGERLINE, service ledgerline-ai).
+   * Used when set: a Worker cannot call another Worker's web address on the same account or zone.
+   */
+  LEDGERLINE?: { fetch(request: Request): Promise<Response> };
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Address staff use (hub.), in staff emails and for the address check. */
