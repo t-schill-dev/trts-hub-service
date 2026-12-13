@@ -194,6 +194,12 @@ describe('once-a-day authenticator (trusted device)', () => {
     expect(line).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/i);
   });
 
+  it('the automatic idle sign-out keeps the trust on that browser', async () => {
+    const { ctx, device } = await verified();
+    const out = await ctx.post('/api/auth/sign-out', { idle: true }, { Cookie: `trts_session=tok:user-${owner}:aal1; ${device}` });
+    expect(setCookies(out).find((l) => l.startsWith('trts_device='))).toBeUndefined();
+  });
+
   it('a client cookie never makes a client an admin', async () => {
     const { ctx, device } = await verified();
     ctx.directory.people.push({ ...alice, authUserId: `user-${alice.email}` });
