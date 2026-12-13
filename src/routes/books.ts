@@ -19,21 +19,28 @@ admin.get('/books/:what', async (c) => {
   if (!(BOOKS_READS as readonly string[]).includes(what)) return c.json({ error: 'not_found' }, 404);
   const base = (c.env.LEDGERLINE_API_URL ?? '').trim().replace(/\/+$/, '');
   const token = (c.env.LEDGERLINE_API_TOKEN ?? '').trim();
-  let ok = false;
-  try {
-    ok = new URL(base).protocol === 'https:' && token !== '';
-  } catch {
-    ok = false;
+  const binding = c.env.LEDGERLINE;
+  let ok = token !== '';
+  if (!binding) {
+    try {
+      ok = ok && new URL(base).protocol === 'https:';
+    } catch {
+      ok = false;
+    }
   }
   if (!ok) return c.json({ error: 'not_configured' }, 503);
-  const doFetch = c.get('deps').feedFetch ?? fetch;
   const search = new URL(c.req.url).search;
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
   let res: Response;
   try {
-    res = await doFetch(`${base}/${what}${search}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    if (binding) {
+      // Worker to worker through the service binding: no web address is needed for the call.
+      const path = base ? new URL(base).pathname.replace(/\/+$/, '') : '/api/v1';
+      res = await binding.fetch(new Request(`https://books.internal${path}/${what}${search}`, { headers }));
+    } else {
+      const doFetch = c.get('deps').feedFetch ?? fetch;
+      res = await doFetch(`${base}/${what}${search}`, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    }
   } catch {
     return c.json({ error: 'books_unreachable' }, 502);
   }
