@@ -131,7 +131,10 @@ authRoutes.post('/test-sign-in', async (c) => {
 
 authRoutes.post('/sign-out', async (c) => {
   clearTestCookie(c);
-  forgetThisDevice(c); // signing out on purpose ends the once-a-day trust on this browser
+  // Signing out on purpose ends the once-a-day trust on this browser. The automatic idle sign-out
+  // (the page sends idle: true) keeps it, which is the whole point of the 24 hours.
+  const body = (await c.req.json().catch(() => null)) as { idle?: unknown } | null;
+  if (body?.idle !== true) forgetThisDevice(c);
   const { directory, verifyToken } = c.get('deps');
   const token = readAccessCookie(c);
   const session = token ? await verifyToken(token) : null;
