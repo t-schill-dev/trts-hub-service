@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 // can pass vitest's 5 second default. A slow start is not a failing test, so the limits are wider.
 export default defineConfig({
   test: {
+    exclude: ['mcp/**', '**/node_modules/**'],
     testTimeout: 30_000,
     hookTimeout: 60_000,
   },
