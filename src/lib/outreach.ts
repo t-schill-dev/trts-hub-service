@@ -9,7 +9,7 @@ export interface OutreachDraft {
   body: string;
   /** Short plain lines the owner can check before sending (what was found, with the address). */
   research: string[];
-  writtenBy: 'template' | 'claude';
+  writtenBy: 'template' | 'claude' | 'claude_chat';
 }
 export type OutreachWriter = (lead: OutreachCandidate, site: SiteInfo) => Promise<OutreachDraft>;
 
@@ -95,3 +95,11 @@ export function claudeWriter(keys: Keys): OutreachWriter {
     }
   };
 }
+
+/** Saves a placeholder: the owner writes the real text in a Claude chat and pastes Claude's report back. */
+export const claudeChatWriter: OutreachWriter = async (lead) => ({
+  subject: `To be written in Claude: ${lead.organizationName}`,
+  body: 'This note is being written in a Claude chat. Paste Claude\'s report on Today to fill it in.',
+  research: [],
+  writtenBy: 'claude_chat',
+});

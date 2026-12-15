@@ -3,7 +3,7 @@ import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { body, handle, nowIso, send, type Ctx } from '../lib/http';
 import { DbError } from '../lib/db';
-import { templateWriter } from '../lib/outreach';
+import { claudeChatWriter, templateWriter } from '../lib/outreach';
 import * as api from '../contract';
 
 // Cold outreach (migration 0095). The owner picks leads from "not contacted", approves the list, and gets one DRAFT per
@@ -34,9 +34,9 @@ admin.post(
   '/outreach/drafts',
   requireOwner,
   handle(async (c) => {
-    const { organizationIds } = await body(c, api.outreachDraftRequest);
+    const { organizationIds, writer: mode } = await body(c, api.outreachDraftRequest);
     const deps = c.get('deps');
-    const writer = deps.outreachWriter ?? templateWriter;
+    const writer = mode === 'claude' ? claudeChatWriter : (deps.outreachWriter ?? templateWriter);
     // Only leads the database itself recommends right now can be drafted; anything else is skipped with a reason.
     const ov = await overview(c);
     if (ov.paused) throw new DbError('outreach_paused');
@@ -60,6 +60,12 @@ admin.post(
     }
     return send(c, api.outreachDraftResponse, { drafted, skipped });
   }),
+);
+
+admin.post(
+  '/outreach/report',
+  requireOwner,
+  handle(async (c) => send(c, api.outreachReportResponse, await rpc(c, 'admin_outreach_report', { ...(await body(c, api.outreachReportRequest)) }))),
 );
 
 export const outreachRoutes = { admin };

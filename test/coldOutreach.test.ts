@@ -143,3 +143,49 @@ describe('outreach writers', () => {
     expect(seen).toHaveLength(2);
   });
 });
+
+describe('Claude status report (migration 0096)', () => {
+  const report = (items: unknown[]) => post('/api/admin/outreach/report', { items });
+  async function reserved(name: string) {
+    const o = await lead(name);
+    await on();
+    await post('/api/admin/outreach/drafts', { organizationIds: [o], writer: 'claude' });
+    return o;
+  }
+  it('reserves placeholders for a Claude chat, then drafted fills the text and keeps one opt-out line', async () => {
+    const o = await reserved('Sunrise Camps');
+    const before = (await pg.query<any>(`select body, details from portal.staff_drafts where organization_id = $1`, [o])).rows[0];
+    expect(before.details.writtenBy).toBe('claude_chat');
+    const r = await json(await report([{ organizationId: o, status: 'drafted', subject: 'Hello Pat', body: 'Hi Pat, a note.' }]));
+    expect(r).toEqual({ applied: 1, skipped: [] });
+    const d = (await pg.query<any>(`select subject, body, details from portal.staff_drafts where organization_id = $1`, [o])).rows[0];
+    expect(d.subject).toBe('Hello Pat');
+    expect(d.body.match(/no thanks/g)).toHaveLength(1);
+    expect(d.details.inGmail).toBe(true);
+    // Sending the same words twice does not stack the opt-out line.
+    await report([{ organizationId: o, status: 'drafted', body: d.body }]);
+    expect((await pg.query<any>(`select body from portal.staff_drafts where organization_id = $1`, [o])).rows[0].body.match(/no thanks/g)).toHaveLength(1);
+  });
+  it('sent and replied move the lead to Contacted; opted_out suppresses; skipped discards', async () => {
+    const a = await reserved('Alpha'); const b = await reserved('Beta'); const c = await reserved('Gamma'); const e = await reserved('Delta');
+    const r = await json(await report([
+      { organizationId: a, status: 'sent' }, { organizationId: b, status: 'replied' },
+      { organizationId: c, status: 'opted_out' }, { organizationId: e, status: 'skipped' },
+      { organizationId: '00000000-0000-4000-8000-0000000000ff', status: 'sent' },
+    ]));
+    expect(r.applied).toBe(4);
+    expect(r.skipped).toEqual([{ organizationId: '00000000-0000-4000-8000-0000000000ff', reason: 'no_draft' }]);
+    const stage = async (o: string) => (await pg.query<any>(`select stage from portal.crm_deals where organization_id = $1`, [o])).rows[0].stage;
+    const tl = (await pg.query<any>(`select kind, title from portal.crm_timeline where organization_id = $1 and kind = 'email'`, [b])).rows;
+    expect(tl).toEqual([{ kind: 'email', title: 'Reply received' }]);
+    expect(await stage(a)).toBe('contacted');
+    expect(await stage(b)).toBe('contacted');
+    expect(await stage(c)).toBe('to_contact');
+    expect((await pg.query<any>(`select do_not_contact from portal.organizations where id = $1`, [c])).rows[0].do_not_contact).toBe(true);
+    expect((await pg.query<any>(`select status from portal.staff_drafts where organization_id = $1`, [e])).rows[0].status).toBe('discarded');
+  });
+  it('is owner only', async () => {
+    const o = await reserved('Sunrise Camps');
+    expect((await post('/api/admin/outreach/report', { items: [{ organizationId: o, status: 'sent' }] }, asst)).status).toBe(403);
+  });
+});
