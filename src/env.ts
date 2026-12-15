@@ -45,6 +45,10 @@ export interface Bindings {
    * Used when set: a Worker cannot call another Worker's web address on the same account or zone.
    */
   LEDGERLINE?: { fetch(request: Request): Promise<Response> };
+  /** Secret, optional. With FIRECRAWL_API_KEY the outreach button researches each company; with this it writes the drafts with Claude. */
+  ANTHROPIC_API_KEY?: string;
+  /** Secret, optional. Firecrawl key for the outreach research step. */
+  FIRECRAWL_API_KEY?: string;
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Address staff use (hub.), in staff emails and for the address check. */

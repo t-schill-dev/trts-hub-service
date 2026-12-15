@@ -1,3 +1,4 @@
+import { claudeWriter } from './lib/outreach';
 import { createApp, type Deps } from './app';
 import type { Bindings } from './env';
 import { runTeamAlerts } from './lib/teamAlerts';
@@ -47,6 +48,8 @@ function getDeps(env: Bindings): Deps {
         : null,
     now: () => new Date(),
     site: cfg,
+    outreachWriter: env.ANTHROPIC_API_KEY ? claudeWriter({ anthropicKey: env.ANTHROPIC_API_KEY, firecrawlKey: env.FIRECRAWL_API_KEY }) : undefined,
+    outreachResearchOn: !!env.ANTHROPIC_API_KEY,
   };
 }
 
