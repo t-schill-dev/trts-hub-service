@@ -84,3 +84,47 @@ describe('Claude connector', () => {
     await expect(db.rpc('admin_outreach_pending_add', { adminId: ADMIN, items: [{ organizationId: ADMIN, status: 'sent' }] })).rejects.toMatchObject({ reason: 'too_many_rows' });
   });
 });
+
+import { signApproval, verifyApproval } from '../src/lib/connectorAuth';
+describe('connector doors', () => {
+  const call = (path: string, init: RequestInit = {}) => ctx.call(path, init);
+  const secretHeaders = (extra: Record<string, string> = {}) => ({ 'x-connector-secret': 'shh-secret', 'x-admin-id': ADMIN, ...extra });
+  it('the connector routes refuse without the secret setting, with a wrong secret, or without an admin', async () => {
+    expect((await call('/api/connector/leads', { headers: secretHeaders() })).status).toBe(503);
+    ctx = setup({ db, env: { CONNECTOR_SECRET: 'shh-secret' } });
+    ctx.directory.admins.push({ id: ADMIN, authUserId: `user-${owner}`, email: owner, role: 'owner' });
+    expect((await call('/api/connector/leads', { headers: secretHeaders({ 'x-connector-secret': 'wrong' }) })).status).toBe(401);
+    expect((await call('/api/connector/leads', { headers: secretHeaders({ 'x-admin-id': 'nope' }) })).status).toBe(401);
+    expect((await call('/api/connector/leads', { headers: secretHeaders() })).status).toBe(409); // switch is Off
+  });
+  it('with the secret and the switch On, Claude reads reserved leads and leaves a report that only waits', async () => {
+    ctx = setup({ db, env: { CONNECTOR_SECRET: 'shh-secret' } });
+    ctx.directory.admins.push({ id: ADMIN, authUserId: `user-${owner}`, email: owner, role: 'owner' });
+    ctx.auth.verifiedFactors.set(`user-${owner}`, 'factor-1');
+    const o = await reservedLead('Sunrise');
+    await post('/api/admin/outreach/connector', { on: true });
+    const leads = await json(await call('/api/connector/leads', { headers: secretHeaders() }));
+    expect(leads.leads[0].organizationName).toBe('Sunrise');
+    const res = await call('/api/connector/reports', { method: 'POST', headers: { ...secretHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [{ organizationId: o, status: 'opted_out', evil: 'x' }] }) });
+    expect(res.status).toBe(200);
+    expect((await pg.query<any>(`select do_not_contact from portal.organizations where id = $1`, [o])).rows[0].do_not_contact).toBe(false);
+    expect((await pg.query<any>(`select count(*)::int as n from portal.outreach_pending_reports where status = 'waiting'`)).rows[0].n).toBe(1);
+  });
+  it('approve returns a signed link for the owner only, and the signature checks out then expires', async () => {
+    ctx = setup({ db, env: { CONNECTOR_SECRET: 'shh-secret', CLAUDE_CONNECTOR_URL: 'https://mcp.example.com' } });
+    ctx.directory.admins.push({ id: ADMIN, authUserId: `user-${owner}`, email: owner, role: 'owner' }, { id: ASSISTANT_ID, authUserId: `user-${assistant}`, email: assistant, role: 'assistant' });
+    ctx.auth.verifiedFactors.set(`user-${owner}`, 'factor-1');
+    ctx.auth.verifiedFactors.set(`user-${assistant}`, 'factor-2');
+    expect((await post('/api/admin/connector/approve', { req: 'abcdefgh12' }, asst)).status).toBe(403);
+    const r = await json(await post('/api/admin/connector/approve', { req: 'abcdefgh12' }));
+    const u = new URL(r.redirect);
+    expect(u.origin + u.pathname).toBe('https://mcp.example.com/callback');
+    const q = Object.fromEntries(u.searchParams);
+    const now = Number(q.exp) - 1;
+    expect(await verifyApproval('shh-secret', q.req!, q.admin!, Number(q.exp), q.sig!, now)).toBe(true);
+    expect(await verifyApproval('shh-secret', q.req!, q.admin!, Number(q.exp), q.sig!, Number(q.exp) + 1)).toBe(false);
+    expect(await verifyApproval('other', q.req!, q.admin!, Number(q.exp), q.sig!, now)).toBe(false);
+    expect(await verifyApproval('shh-secret', 'different1', q.admin!, Number(q.exp), q.sig!, now)).toBe(false);
+    void signApproval;
+  });
+});
