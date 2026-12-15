@@ -35,11 +35,12 @@ async function seed(name: string) {
   const design = (await pg.query<{ id: string }>(`select id from portal.deliverables where project_id = $1 limit 1`, [project])).rows[0]!.id;
   return { org: o, approver, member, project, design };
 }
+let nextSort = 100;
 const step = async (project: string, over: { due: string; forWhom?: string; days?: number | null; title?: string; n?: number }) =>
   (await pg.query<{ id: string }>(
     `insert into portal.steps (project_id, type, for_whom, title, sort_order, due_at, reminder_days_before)
      values ($1, 'info', $2, $3, $4, $5, $6) returning id`,
-    [project, over.forWhom ?? 'client_team', over.title ?? 'Sign the agreement', over.n ?? 100 + Math.floor(Math.random() * 1000), over.due, over.days === undefined ? 2 : over.days])).rows[0]!.id;
+    [project, over.forWhom ?? 'client_team', over.title ?? 'Sign the agreement', over.n ?? nextSort++, over.due, over.days === undefined ? 2 : over.days])).rows[0]!.id;
 
 beforeEach(async () => {
   pg = await freshDatabase();
