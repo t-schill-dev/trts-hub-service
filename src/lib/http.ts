@@ -65,6 +65,7 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   impact_note_required: 400,
   template_in_use: 409,
   outreach_paused: 409,
+  connector_off: 409,
   outreach_cap: 409,
   do_not_contact: 409,
   conflict: 409,

@@ -30,6 +30,7 @@ import { weeklyUpdateRoutes } from './routes/weeklyUpdates';
 import { crmRoutes } from './routes/crm';
 import type { OutreachWriter } from './lib/outreach';
 import { outreachRoutes } from './routes/outreach';
+import { connectorAdminRoutes, connectorRoutes } from './routes/connector';
 import { draftRoutes } from './routes/drafts';
 import { teamRoutes } from './routes/team';
 import { documensoWebhookRoutes } from './routes/documenso';
@@ -110,6 +111,8 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   app.route('/api/webhooks', tallyWebhookRoutes);
   // Public website intake, checked by origin, Turnstile and a honeypot (routes/leads.ts).
   app.route('/api/public', leadRoutes);
+  // Called by the Claude connector Worker only, checked by a shared secret (routes/connector.ts).
+  app.route('/api/connector', connectorRoutes);
 
   const protectedApi = new Hono<AppEnv>();
   protectedApi.use('*', requireSession);
@@ -129,6 +132,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', weeklyUpdateRoutes.admin);
   protectedApi.route('/admin', draftRoutes.admin);
   protectedApi.route('/admin', outreachRoutes.admin);
+  protectedApi.route('/admin', connectorAdminRoutes);
   protectedApi.route('/me', notificationRoutes.client);
   protectedApi.route('/admin', notificationRoutes.admin);
   protectedApi.route('/admin', inboxRoutes.admin);

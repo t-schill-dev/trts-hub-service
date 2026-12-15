@@ -2147,3 +2147,15 @@ export const outreachReportResponse = z.object({
   applied: z.number(),
   skipped: z.array(z.object({ organizationId: z.string(), reason: z.string() })),
 });
+
+// ---- Claude connector (migration 0097): reports from Claude wait here until the owner applies them. ----
+export const connectorStateResponse = z.object({ connectorOn: z.boolean(), waiting: z.number() });
+export const connectorSetRequest = z.object({ on: z.boolean() });
+export const pendingReportItem = outreachReportItem.extend({
+  organizationName: z.string(),
+  /** What the lead's draft is now (draft, sent, discarded), or null when there is no outreach draft. */
+  draftStatus: z.string().nullable(),
+});
+export const pendingReport = z.object({ id: id, createdAt: z.string(), source: z.string(), items: z.array(pendingReportItem) });
+export const pendingReportsResponse = z.object({ reports: z.array(pendingReport) });
+export const resolvePendingRequest = z.object({ action: z.enum(['apply', 'reject']) });

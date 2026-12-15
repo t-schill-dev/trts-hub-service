@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireOwner } from '../middleware';
-import { body, handle, nowIso, send, type Ctx } from '../lib/http';
+import { body, handle, nowIso, pathId, send, type Ctx } from '../lib/http';
 import { DbError } from '../lib/db';
 import { claudeChatWriter, templateWriter } from '../lib/outreach';
 import * as api from '../contract';
@@ -66,6 +66,20 @@ admin.post(
   '/outreach/report',
   requireOwner,
   handle(async (c) => send(c, api.outreachReportResponse, await rpc(c, 'admin_outreach_report', { ...(await body(c, api.outreachReportRequest)) }))),
+);
+
+// Claude connector: the switch, and the reports Claude left that wait for the owner (apply or reject).
+admin.get('/outreach/connector', handle(async (c) => send(c, api.connectorStateResponse, await rpc(c, 'admin_outreach_connector_get'))));
+admin.post(
+  '/outreach/connector',
+  requireOwner,
+  handle(async (c) => send(c, api.connectorStateResponse, await rpc(c, 'admin_outreach_connector_set', { ...(await body(c, api.connectorSetRequest)) }))),
+);
+admin.get('/outreach/pending', handle(async (c) => send(c, api.pendingReportsResponse, await rpc(c, 'admin_outreach_pending_list'))));
+admin.post(
+  '/outreach/pending/:id',
+  requireOwner,
+  handle(async (c) => send(c, api.outreachReportResponse, await rpc(c, 'admin_outreach_pending_resolve', { id: pathId(c), ...(await body(c, api.resolvePendingRequest)) }))),
 );
 
 export const outreachRoutes = { admin };
