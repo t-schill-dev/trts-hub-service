@@ -28,6 +28,8 @@ import { notificationRoutes } from './routes/notifications';
 import { inboxRoutes } from './routes/inbox';
 import { weeklyUpdateRoutes } from './routes/weeklyUpdates';
 import { crmRoutes } from './routes/crm';
+import type { OutreachWriter } from './lib/outreach';
+import { outreachRoutes } from './routes/outreach';
 import { draftRoutes } from './routes/drafts';
 import { teamRoutes } from './routes/team';
 import { documensoWebhookRoutes } from './routes/documenso';
@@ -56,6 +58,10 @@ export interface Deps {
   verifyCaptcha?: VerifyCaptcha;
   /** Reads the staff calendars' iCal feeds; tests replace it. Defaults to fetch. */
   feedFetch?: typeof fetch;
+  /** Writes one first-touch outreach draft (research plus text). Tests replace it. Defaults to the plain template writer. */
+  outreachWriter?: OutreachWriter;
+  /** True when research and drafting use Firecrawl and Claude (shown in the popup). */
+  outreachResearchOn?: boolean;
 }
 
 export type AppEnv = { Bindings: Bindings; Variables: Variables & { deps: Deps } };
@@ -122,6 +128,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/me', weeklyUpdateRoutes.client);
   protectedApi.route('/admin', weeklyUpdateRoutes.admin);
   protectedApi.route('/admin', draftRoutes.admin);
+  protectedApi.route('/admin', outreachRoutes.admin);
   protectedApi.route('/me', notificationRoutes.client);
   protectedApi.route('/admin', notificationRoutes.admin);
   protectedApi.route('/admin', inboxRoutes.admin);

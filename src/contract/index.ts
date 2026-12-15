@@ -2062,7 +2062,7 @@ export const setJobAlertEmailRequest = z.object({ emailOn: z.boolean() });
 // ---------------------------------------------------------------- Staff drafts (Won set-up and weekly update)
 // Text the owner reviews and sends by hand. Nothing here is sent or shown to a client.
 
-export const STAFF_DRAFT_KINDS = ['welcome', 'weekly_update'] as const;
+export const STAFF_DRAFT_KINDS = ['welcome', 'weekly_update', 'outreach'] as const;
 export const staffDraft = z.object({
   id: z.string(),
   kind: z.enum(STAFF_DRAFT_KINDS),
@@ -2086,3 +2086,64 @@ export const resolveDraftResponse = z.object({ status: z.enum(['draft', 'sent', 
 
 /** POST /public/links/visit: the website reports one visit on a tracked link. */
 export const linkVisitRequest = z.object({ ref: z.string().trim().min(1).max(60) });
+
+// ---- Cold outreach (migration 0095). Drafts only: nothing here sends an email. ----
+export const outreachCandidate = z.object({
+  organizationId: id,
+  organizationName: z.string(),
+  contactName: z.string(),
+  contactEmail: z.string(),
+  title: z.string().nullable(),
+  source: z.string().nullable(),
+  tags: z.array(z.string()),
+  need: z.string().nullable(),
+  /** Why this lead is suggested, from what the CRM already holds. */
+  fit: z.string(),
+});
+export type OutreachCandidate = z.output<typeof outreachCandidate>;
+/** GET /admin/outreach */
+export const outreachOverviewResponse = z.object({
+  paused: z.boolean(),
+  dailyCap: z.number(),
+  usedToday: z.number(),
+  leftToday: z.number(),
+  optOutLine: z.string(),
+  /** Leads still in To contact (and not suppressed), so the button can say how many there are. */
+  notContacted: z.number(),
+  candidates: z.array(outreachCandidate),
+  /** True when research and drafting use Firecrawl and Claude; false means plain template drafts. */
+  researchOn: z.boolean(),
+});
+/** POST /admin/outreach/settings (owner) */
+export const outreachSettingsRequest = z.object({
+  paused: z.boolean().optional(),
+  dailyCap: z.number().int().min(1).max(25).optional(),
+  optOutLine: z.string().trim().min(1).max(500).optional(),
+});
+export const outreachSettingsResponse = z.object({ ok: z.boolean() });
+/** POST /admin/outreach/drafts (owner): the leads the owner approved in the popup. Writes drafts, sends nothing. */
+export const outreachDraftRequest = z.object({
+  organizationIds: z.array(id).min(1).max(10),
+  /** hub: the hub writes the text. claude: placeholders are saved and the owner writes the text in a Claude chat. */
+  writer: z.enum(['hub', 'claude']).default('hub'),
+});
+export const outreachDraftResponse = z.object({
+  drafted: z.array(z.object({ organizationId: id, draftId: id })),
+  skipped: z.array(z.object({ organizationId: id, reason: z.string() })),
+});
+
+/** POST /admin/outreach/report (owner): a status report written by Claude and pasted by the owner (migration 0096). */
+export const OUTREACH_REPORT_STATUSES = ['drafted', 'sent', 'replied', 'opted_out', 'bounced', 'skipped'] as const;
+export const outreachReportItem = z.object({
+  organizationId: id,
+  status: z.enum(OUTREACH_REPORT_STATUSES),
+  subject: z.string().max(200).optional(),
+  body: z.string().max(8000).optional(),
+  note: z.string().max(300).optional(),
+});
+export type OutreachReportItem = z.output<typeof outreachReportItem>;
+export const outreachReportRequest = z.object({ items: z.array(outreachReportItem).min(1).max(30) });
+export const outreachReportResponse = z.object({
+  applied: z.number(),
+  skipped: z.array(z.object({ organizationId: z.string(), reason: z.string() })),
+});
