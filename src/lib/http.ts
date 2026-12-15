@@ -2,6 +2,7 @@
 // against it, and turn known refusals into clear answers.
 
 import type { Context } from 'hono';
+import { routePath } from 'hono/route';
 import type { z } from 'zod';
 import type { AppEnv } from '../app';
 import * as api from '../contract';
@@ -75,7 +76,7 @@ export function handle(fn: (c: Ctx) => Promise<Response>) {
       if (err instanceof DbError) return c.json({ error: err.reason }, STATUS[err.reason] ?? 400);
       if (err instanceof ContractError) {
         // Field path only, never the data.
-        console.error('response contract:', c.req.routePath, err.field);
+        console.error('response contract:', routePath(c), err.field);
         return c.json({ error: 'server_error' }, 500);
       }
       throw err;
