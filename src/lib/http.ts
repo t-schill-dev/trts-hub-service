@@ -28,6 +28,7 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   forbidden: 403,
   email_in_use: 409,
   people_limit: 409,
+  quick_action_limit: 409,
   calendar_limit: 409,
   calendar_exists: 409,
   feed_unreachable: 400,
