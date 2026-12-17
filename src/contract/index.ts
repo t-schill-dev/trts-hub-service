@@ -2160,7 +2160,7 @@ export const pendingReport = z.object({ id: id, createdAt: z.string(), source: z
 export const pendingReportsResponse = z.object({ reports: z.array(pendingReport) });
 export const resolvePendingRequest = z.object({ action: z.enum(['apply', 'reject']) });
 
-// ---- Saved quick actions (migration 0099): the owner's own shortcuts. Text recipes only; Apply still happens on the screen. ----
+// ---- Saved quick actions (migration 0098): the owner's own shortcuts. Text recipes only; Apply still happens on the screen. ----
 export const QUICK_ACTION_KINDS = ['note', 'task', 'followup'] as const;
 export const quickAction = z.object({
   id,

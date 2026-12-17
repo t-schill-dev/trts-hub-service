@@ -4,7 +4,7 @@ import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { body, handle, nowIso, pathId, send, type Ctx } from '../lib/http';
 import * as api from '../contract';
 
-// Saved quick actions (migration 0099). Owner only. A shortcut is a saved text recipe for the Quick actions screen;
+// Saved quick actions (migration 0098). Owner only. A shortcut is a saved text recipe for the Quick actions screen;
 // using one still goes through the screen's preview and Apply, so nothing here changes a contact.
 const admin = new Hono<AppEnv>();
 admin.use('/quick-actions', requireAdmin, requireAal2, requireOwner);

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { setup } from './helpers';
 import { freshDatabase, PgDb } from './pgDb';
 
-// Saved quick actions (migration 0099). Real migrations in memory.
+// Saved quick actions (migration 0098). Real migrations in memory.
 const owner = 'owner@trts.example';
 const assistant = 'assistant@trts.example';
 const ADMIN = '00000000-0000-4000-8000-000000000001';
