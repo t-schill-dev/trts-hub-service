@@ -12,7 +12,7 @@ import { checked, ContractError, InvalidInput, parse } from './validate';
 export type Ctx = Context<AppEnv>;
 
 /** HTTP status for each known database refusal; anything else is 400. */
-const STATUS: Record<string, 400 | 403 | 404 | 409> = {
+const STATUS: Record<string, 400 | 403 | 404 | 409 | 422> = {
   comments_off: 409,
   not_found: 404,
   already_exists: 409,
@@ -69,6 +69,7 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   outreach_cap: 409,
   do_not_contact: 409,
   conflict: 409,
+  ai_refused: 422,
 };
 
 /** Turn known refusals into clear answers; anything else is a 500 (logged without data). */

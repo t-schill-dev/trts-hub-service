@@ -2159,3 +2159,55 @@ export const pendingReportItem = outreachReportItem.extend({
 export const pendingReport = z.object({ id: id, createdAt: z.string(), source: z.string(), items: z.array(pendingReportItem) });
 export const pendingReportsResponse = z.object({ reports: z.array(pendingReport) });
 export const resolvePendingRequest = z.object({ action: z.enum(['apply', 'reject']) });
+
+// ---- AI start page (migration 0098): the owner asks Claude, after approving exactly what is sent. ----
+export const AI_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5'] as const;
+export const aiDraft = z.object({
+  id,
+  label: z.string(),
+  title: z.string(),
+  body: z.string(),
+  model: z.enum(AI_MODELS),
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+  estCostUsd: z.number(),
+  organizationId: z.string().nullable(),
+  organizationName: z.string().nullable(),
+  createdAt: z.string(),
+});
+export const aiStartResponse = z.object({
+  /** False until the Anthropic key is set in Cloudflare: the page then explains what is missing. */
+  configured: z.boolean(),
+  models: z.array(z.object({ id: z.enum(AI_MODELS), name: z.string(), note: z.string() })),
+  defaultModel: z.enum(AI_MODELS),
+  maxTokens: z.number(),
+  monthCalls: z.number(),
+  monthCostUsd: z.number(),
+  drafts: z.array(aiDraft),
+});
+/** POST /admin/ai/preview: builds the text that would be sent, with names, emails and phone numbers masked. Sends nothing. */
+export const aiPreviewRequest = z.object({
+  text: z.string().trim().min(1).max(4000),
+  organizationId: id.nullish().transform((v) => v ?? null),
+});
+export const aiRestoreMap = z.record(z.string().regex(/^\[(Name|Email|Phone|Organization) \d{1,3}\]$/), z.string().min(1).max(300));
+export const aiPreviewResponse = z.object({
+  /** Fixed instructions that travel with the text. Shown, not editable. */
+  system: z.string(),
+  /** The text that will be sent. The owner may edit it before approving. */
+  outgoing: z.string(),
+  /** Placeholder to original value. Stays between this server and the owner's browser; it is never sent to Claude. */
+  restore: aiRestoreMap,
+  masked: z.object({ names: z.number(), emails: z.number(), phones: z.number(), organizations: z.number() }),
+  organizationName: z.string().nullable(),
+});
+/** POST /admin/ai/send: only with approved true. Sends exactly `outgoing`, then saves Claude's answer as a draft. */
+export const aiSendRequest = z.object({
+  approved: z.literal(true),
+  outgoing: z.string().trim().min(1).max(12000),
+  restore: aiRestoreMap,
+  model: z.enum(AI_MODELS),
+  organizationId: id.nullish().transform((v) => v ?? null),
+});
+export const aiSendResponse = z.object({ draft: aiDraft, stopReason: z.string().nullable() });
+export const aiDiscardResponse = z.object({ ok: z.literal(true) });

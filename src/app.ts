@@ -41,6 +41,8 @@ import { leadRoutes, type VerifyCaptcha } from './routes/leads';
 import { calendarRoutes } from './routes/calendar';
 import { projectsOverviewRoutes } from './routes/projectsOverview';
 import { booksRoutes } from './routes/books';
+import { aiStartRoutes } from './routes/aiStart';
+import type { AiClient } from './lib/aiStart';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -63,6 +65,8 @@ export interface Deps {
   outreachWriter?: OutreachWriter;
   /** True when research and drafting use Firecrawl and Claude (shown in the popup). */
   outreachResearchOn?: boolean;
+  /** Claude Messages API for the AI start page; null/absent when ANTHROPIC_API_KEY is not set. Tests replace it. */
+  ai?: AiClient | null;
 }
 
 export type AppEnv = { Bindings: Bindings; Variables: Variables & { deps: Deps } };
@@ -142,6 +146,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', automationRoutes.admin);
   protectedApi.route('/admin', projectsOverviewRoutes.admin);
   protectedApi.route('/admin', booksRoutes.admin);
+  protectedApi.route('/admin', aiStartRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/me', templateRoutes.client);
