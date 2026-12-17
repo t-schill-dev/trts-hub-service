@@ -12,7 +12,9 @@ const ADMIN = '00000000-0000-4000-8000-000000000001';
 const ASSISTANT_ID = '00000000-0000-4000-8000-000000000002';
 const admin = { Cookie: `trts_session=tok:user-${owner}:aal2` };
 const asst = { Cookie: `trts_session=tok:user-${assistant}:aal2` };
-const NOW = '2026-12-15T15:00:00Z';
+// Drafts are stamped with the real time, so "today" must be the real today, not a fixed date.
+const NOW = new Date().toISOString();
+const TOMORROW = new Date(Date.now() + 86_400_000).toISOString();
 let pg: PGlite;
 let db: PgDb;
 let ctx: ReturnType<typeof setup>;
@@ -82,7 +84,7 @@ describe('cold outreach (database)', () => {
     expect(ov.leftToday).toBe(0);
     expect(ov.candidates).toEqual([]);
     // A new US Eastern day resets the count.
-    expect((await db.rpc<any>('admin_outreach_overview', { adminId: ADMIN, now: '2026-12-16T15:00:00Z' })).leftToday).toBe(2);
+    expect((await db.rpc<any>('admin_outreach_overview', { adminId: ADMIN, now: TOMORROW })).leftToday).toBe(2);
   });
 
   it('marking an outreach draft Sent moves the lead to Contacted', async () => {
