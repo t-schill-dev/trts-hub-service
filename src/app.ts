@@ -28,6 +28,7 @@ import { notificationRoutes } from './routes/notifications';
 import { inboxRoutes } from './routes/inbox';
 import { weeklyUpdateRoutes } from './routes/weeklyUpdates';
 import { crmRoutes } from './routes/crm';
+import { quickActionRoutes } from './routes/quickActions';
 import type { OutreachWriter } from './lib/outreach';
 import { outreachRoutes } from './routes/outreach';
 import { connectorAdminRoutes, connectorRoutes } from './routes/connector';
@@ -142,6 +143,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', automationRoutes.admin);
   protectedApi.route('/admin', projectsOverviewRoutes.admin);
   protectedApi.route('/admin', booksRoutes.admin);
+  protectedApi.route('/admin', quickActionRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/me', templateRoutes.client);
