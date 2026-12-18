@@ -10,3 +10,9 @@ SUPABASE_SERVICE_KEY=
 # RESEND_API_KEY=
 # Test mode (sign in without code or authenticator, this computer only). Remove to turn off.
 TEST_MODE=on
+
+# Optional: Books (Ledgerline) read-only numbers on the Books page. Locally there is no service binding, so the
+# hub calls Books by its web address. Make the token in Books under Settings > TRTS hub access; use a separate
+# one named local-dev. Without both lines the Books page says it is not connected yet.
+LEDGERLINE_API_URL=https://ledgerline-api.traumaresponsive-trainingsolutions.com/api/v1
+# LEDGERLINE_API_TOKEN=…
