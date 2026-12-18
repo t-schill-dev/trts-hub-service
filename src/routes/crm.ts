@@ -328,6 +328,11 @@ crmRoutes.get(
   }),
 );
 
+crmRoutes.get(
+  '/tasks',
+  handle(async (c) => send(c, api.crmTasksOverviewResponse, await c.get('deps').db.rpc('crm_tasks_overview', { now: nowIso(c) }))),
+);
+
 crmRoutes.post(
   '/tasks',
   requireOwner,
@@ -335,6 +340,16 @@ crmRoutes.post(
     const b = await body(c, api.addTaskRequest);
     const r = await c.get('deps').db.rpc('crm_add_task', { adminId: adminId(c), ...b });
     return send(c, api.addTaskResponse, r, 201);
+  }),
+);
+
+crmRoutes.patch(
+  '/tasks/:id',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.updateTaskRequest);
+    await c.get('deps').db.rpc('crm_update_task', { adminId: adminId(c), taskId: pathId(c), ...b, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
   }),
 );
 
