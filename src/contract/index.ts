@@ -1033,6 +1033,8 @@ export const addTaskRequest = z.object({
   dueOn: isoDate.nullish().transform((s) => s ?? null),
   organizationId: z.string().uuid().nullish().transform((s) => s ?? null),
 });
+/** PATCH /admin/crm/tasks/:id: the same three fields as adding one. */
+export const updateTaskRequest = addTaskRequest;
 export const addTaskResponse = z.object({ id: z.string() });
 /** POST /admin/crm/tasks/:id/done */
 export const setTaskDoneRequest = z.object({ done: z.boolean() });

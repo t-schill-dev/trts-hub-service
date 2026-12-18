@@ -343,6 +343,16 @@ crmRoutes.post(
   }),
 );
 
+crmRoutes.patch(
+  '/tasks/:id',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.updateTaskRequest);
+    await c.get('deps').db.rpc('crm_update_task', { adminId: adminId(c), taskId: pathId(c), ...b, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
 crmRoutes.post(
   '/tasks/:id/done',
   requireOwner,
