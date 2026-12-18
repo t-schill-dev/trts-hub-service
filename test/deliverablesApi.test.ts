@@ -175,7 +175,7 @@ describe('deliverables API', () => {
     expect((await ctx.post(`/api/me/rounds/${roundId}/viewed`, {}, admin)).status).toBe(403);
   });
 
-  it('a round needs exactly one source; a link only on the final delivery; https only; another client\'s file is refused', async () => {
+  it('a round needs exactly one source; a link on any deliverable; https only; another client\'s file is refused', async () => {
     const h = await addClient('Harbor Health', harbor);
     const pine = await addClient('Pine Camp', [{ displayName: 'Sam Ortiz', email: 'sam@pine.example' }]);
     await startProject(h.projectId);
@@ -184,9 +184,9 @@ describe('deliverables API', () => {
     expect((await post({})).status).toBe(400);
     expect((await post({ documentId: await readyFile(h.organizationId), linkUrl: 'https://lms.example/c' })).status).toBe(400);
     expect((await post({ linkUrl: 'http://lms.example/c' })).status).toBe(400);
-    expect((await post({ linkUrl: 'https://lms.example/c' })).status).toBe(400); // not the final delivery
     expect((await post({ documentId: await readyFile(pine.organizationId) })).status).toBe(404);
     expect((await post({ documentId: 'not-a-uuid' })).status).toBe(400);
+    expect((await post({ linkUrl: 'https://lms.example/c' })).status).toBe(201); // any deliverable can be a link
   });
 
   it('a file used by a round cannot be removed, and the deliverable cannot be removed once it has a round', async () => {

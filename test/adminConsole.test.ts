@@ -540,7 +540,7 @@ describe('default onboarding steps', () => {
   it('starts with the seven standard steps', async () => {
     const items = (await defaultSteps()) as any[];
     expect(items.map((i) => i.type)).toEqual([
-      'info', 'info', 'external_link', 'external_link', 'upload_request', 'acknowledge', 'external_link',
+      'info', 'info', 'external_link', 'external_link', 'upload_request', 'approval', 'external_link',
     ]);
     expect(items.filter((i) => i.linkSlot).map((i) => i.linkSlot)).toEqual(['agreement', 'deposit_invoice', 'kickoff']);
   });
