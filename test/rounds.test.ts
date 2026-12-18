@@ -81,13 +81,13 @@ describe('rounds', () => {
     await refused(post(mod, { documentId: await file(a.org) }), 'wrong_phase');
   });
 
-  it('a link is only for the final delivery; one source exactly; https only', async () => {
+  it('a link works on any deliverable; one source exactly; https only', async () => {
     const a = await org('Harbor Health', 'dana@harbor.example');
     const mod = await addModule(a.project, 'Module 1');
     const fin = await addModule(a.project, 'Final delivery', true);
     await pg.query(`update portal.deliverables set status = 'approved', approved_at = now() where id = $1`, [a.design]);
     const doc = await file(a.org);
-    await refused(post(mod, { linkUrl: 'https://lms.example/course' }), 'link_not_allowed');
+    expect(byId(await post(mod, { linkUrl: 'https://lms.example/course' }), mod).rounds[0]).toMatchObject({ linkUrl: 'https://lms.example/course', document: null });
     await pg.query(`update portal.deliverables set status = 'approved', approved_at = now() where id = $1`, [mod]);
     await refused(post(fin, {}), 'invalid_input');
     await refused(post(fin, { documentId: doc, linkUrl: 'https://lms.example/course' }), 'invalid_input');

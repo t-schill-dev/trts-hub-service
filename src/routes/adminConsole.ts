@@ -472,18 +472,65 @@ adminConsoleRoutes.patch(
     const stepId = pathId(c);
     const b = await body(c, api.updateStepRequest);
     const { db } = c.get('deps');
+    // A link on a client action goes through the link function (it records the signing tool); on information
+    // and review steps it is just part of the step's details.
+    let linkInDetails = false;
     if (b.link !== undefined) {
-      await db.rpc('admin_set_step_link', {
-        adminId: adminId(c),
-        stepId,
-        link: b.link,
-        signingProvider: b.signingProvider ?? null,
-        now: nowIso(c),
+      try {
+        await db.rpc('admin_set_step_link', {
+          adminId: adminId(c),
+          stepId,
+          link: b.link,
+          signingProvider: b.signingProvider ?? null,
+          now: nowIso(c),
+        });
+      } catch (e) {
+        if (!(e instanceof DbError && e.reason === 'wrong_step_type')) throw e;
+        linkInDetails = true;
+      }
+    }
+    if (linkInDetails || b.title !== undefined || b.body !== undefined || b.forWhom !== undefined || b.dueOn !== undefined) {
+      await db.rpc('admin_update_step_details', {
+        adminId: adminId(c), stepId, title: b.title, body: b.body, forWhom: b.forWhom, dueOn: b.dueOn,
+        link: linkInDetails ? b.link : undefined, now: nowIso(c),
       });
     }
     if (b.status !== undefined) {
       await db.rpc('admin_set_step_status', { adminId: adminId(c), stepId, status: b.status, now: nowIso(c) });
     }
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+/** The owner changed what the client asked about and sends the approval step for review again. */
+adminConsoleRoutes.post(
+  '/steps/:id/resubmit',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    await body(c, api.emptyRequest);
+    await c.get('deps').db.rpc('admin_resubmit_step', { adminId: adminId(c), stepId, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+/** Move a step up or down the list. */
+adminConsoleRoutes.post(
+  '/steps/:id/move',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const b = await body(c, api.moveStepRequest);
+    await c.get('deps').db.rpc('admin_move_step', { adminId: adminId(c), stepId, direction: b.direction, toIndex: b.toIndex, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+/** Remove a step. One with history is refused (step_has_history) unless force is sent after the warning. */
+adminConsoleRoutes.post(
+  '/steps/:id/remove',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const b = await body(c, api.removeStepRequest);
+    await c.get('deps').db.rpc('admin_remove_step', { adminId: adminId(c), stepId, force: b.force, now: nowIso(c) });
     return send(c, api.okResponse, { ok: true });
   }),
 );

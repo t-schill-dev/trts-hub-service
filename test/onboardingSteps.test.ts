@@ -147,7 +147,7 @@ describe('steps for the named approver on Home', () => {
 
     const lee = await overview('lee@harbor.example');
     expect(lee.project.isApprover).toBe(false);
-    expect(lee.nextStep).toMatchObject({ title: 'Review the course material', type: 'acknowledge' });
+    expect(lee.nextStep).toMatchObject({ title: 'Review the course material', type: 'approval' });
     // the card shows Lee's own step, so the approver's steps are only listed
     expect(lee.approverStep).toBeNull();
     expect(lee.waitingOnYou).toEqual([]);
@@ -161,7 +161,7 @@ describe('steps for the named approver on Home', () => {
   it('shows the approver\'s step on a teammate\'s card once they have nothing of their own', async () => {
     const c = await addClient('Harbor Health', harbor, { steps: await approverSteps() });
     // the owner confirms the course review, Lee's last open step
-    expect((await patchStep(byType(c.page.projects[0].steps, 'acknowledge').id, { status: 'done' })).status).toBe(200);
+    expect((await patchStep(byType(c.page.projects[0].steps, 'approval').id, { status: 'done' })).status).toBe(200);
 
     const lee = await overview('lee@harbor.example');
     expect(lee.nextStep).toBeNull();
@@ -217,21 +217,36 @@ describe('the client works through the steps', () => {
     expect(page.activity.filter((a: any) => a.event === 'step_link_opened')).toHaveLength(1);
   });
 
-  it('the client cannot confirm the course review; the owner marks it done', async () => {
+  it('review and approve: the client asks for changes, the owner sends it again, the client approves', async () => {
     const c = await addClient('Harbor Health', harbor);
-    const review = byType(c.page.projects[0].steps, 'acknowledge');
-    const r = await ctx.post(`/api/me/steps/${review.id}/acknowledge`, {}, as('lee@harbor.example'));
-    expect(r.status).toBe(404);
+    const review = byType(c.page.projects[0].steps, 'approval');
+    const decide = (who: string, body: object, id = review.id) => ctx.post(`/api/me/steps/${id}/decide`, body, as(who));
+    const mine = async () => (await clientSteps('dana@harbor.example')).steps.find((x: any) => x.id === review.id);
 
-    const client = (await clientSteps('dana@harbor.example')).steps.find((x: any) => x.id === review.id);
-    expect(client).toMatchObject({ state: 'not_started' });
+    expect((await decide('dana@harbor.example', { decision: 'changes' })).status).toBe(400); // a note is needed
+    expect((await decide('dana@harbor.example', { decision: 'changes', comment: 'Please shorten section 2' })).status).toBe(200);
+    expect(await mine()).toMatchObject({ state: 'waiting_on_owner', changesRequested: true });
+    expect(byType(await stepsOf(c.organizationId), 'approval')).toMatchObject({ state: 'waiting_on_owner', changesRequested: true });
+    const thread = await json(await ctx.call(`/api/me/steps/${review.id}/comments`, { headers: as('dana@harbor.example') }));
+    expect(thread.comments.map((x: any) => x.body)).toEqual(['Please shorten section 2']);
 
-    const done = await patchStep(review.id, { status: 'done' });
-    expect(done.status).toBe(200);
-    const s = byType(await stepsOf(c.organizationId), 'acknowledge');
-    expect(s).toMatchObject({ state: 'done', completedByOwner: true });
-    const after = (await clientSteps('dana@harbor.example')).steps.find((x: any) => x.id === review.id);
-    expect(after).toMatchObject({ state: 'done' });
+    expect((await ctx.post(`/api/admin/steps/${review.id}/resubmit`, {}, admin)).status).toBe(200);
+    expect(await mine()).toMatchObject({ state: 'not_started', changesRequested: false });
+
+    expect((await decide('dana@harbor.example', { decision: 'approve' })).status).toBe(200);
+    expect(await mine()).toMatchObject({ state: 'done' });
+    expect(byType(await stepsOf(c.organizationId), 'approval')).toMatchObject({ state: 'done', completedByOwner: false });
+    expect((await decide('dana@harbor.example', { decision: 'approve' })).status).toBe(409); // already decided
+  });
+
+  it('the owner can still mark a review step done, and a link on an information step is kept', async () => {
+    const c = await addClient('Harbor Health', harbor);
+    const review = byType(c.page.projects[0].steps, 'approval');
+    expect((await patchStep(review.id, { status: 'done' })).status).toBe(200);
+    expect(byType(await stepsOf(c.organizationId), 'approval')).toMatchObject({ state: 'done', completedByOwner: true });
+    const info = c.page.projects[0].steps.find((x: any) => x.type === 'info');
+    expect((await patchStep(info.id, { link: 'https://example.com/guide' })).status).toBe(200);
+    expect((await stepsOf(c.organizationId)).find((x: any) => x.id === info.id).link).toBe('https://example.com/guide');
   });
 });
 
@@ -261,11 +276,11 @@ describe('the owner controls the steps', () => {
   it('skips and reopens a step; info steps cannot be changed', async () => {
     const c = await addClient('Harbor Health', harbor);
     const steps = c.page.projects[0].steps;
-    const review = byType(steps, 'acknowledge');
+    const review = byType(steps, 'approval');
     await patchStep(review.id, { status: 'skipped' });
-    expect(byType(await stepsOf(c.organizationId), 'acknowledge').state).toBe('skipped');
+    expect(byType(await stepsOf(c.organizationId), 'approval').state).toBe('skipped');
     await patchStep(review.id, { status: 'open' });
-    expect(byType(await stepsOf(c.organizationId), 'acknowledge').state).toBe('not_started');
+    expect(byType(await stepsOf(c.organizationId), 'approval').state).toBe('not_started');
 
     const info = await patchStep(steps[0].id, { status: 'skipped' });
     expect(info.status).toBe(400);
@@ -439,12 +454,12 @@ describe('two clients never see each other (real step data)', () => {
     expect(bList.steps.some((s: any) => aSteps.some((x: any) => x.id === s.id))).toBe(false);
     expect((await overview('sam@second.example')).project.organizationName).toBe('Second Test Co');
 
-    const review = byType(aSteps, 'acknowledge');
+    const review = byType(aSteps, 'approval');
     const ack = await ctx.post(`/api/me/steps/${review.id}/acknowledge`, {}, as('sam@second.example'));
     expect(ack.status).toBe(404);
     const open = await ctx.post(`/api/me/steps/${bySlot(aSteps, 'agreement').id}/opened`, {}, as('sam@second.example'));
     expect(open.status).toBe(404);
-    expect(byType(await stepsOf(a.organizationId), 'acknowledge').state).toBe('not_started');
+    expect(byType(await stepsOf(a.organizationId), 'approval').state).toBe('not_started');
     expect(bySlot(await stepsOf(a.organizationId), 'agreement').clientOpenedAt).toBeNull();
   });
 
@@ -546,7 +561,7 @@ describe('all clients list', () => {
         await ctx.post(`/api/me/steps/${s.id}/opened`, {}, as('dana@harbor.example'));
       }
     }
-    await patchStep(byType(await stepsOf(a.organizationId), 'acknowledge').id, { status: 'done' });
+    await patchStep(byType(await stepsOf(a.organizationId), 'approval').id, { status: 'done' });
     list = (await json(await ctx.call('/api/admin/clients', { headers: admin }))).clients;
     expect(list.find((x: any) => x.name === 'Harbor Health').waitingOn).toBe('owner');
   });
