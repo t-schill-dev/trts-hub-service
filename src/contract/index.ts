@@ -1540,6 +1540,7 @@ export const invoiceRecord = z.object({
   overdue: z.boolean(),
   createdAt: z.string(),
 });
+export type InvoiceRecord = z.output<typeof invoiceRecord>;
 export const invoicesResponse = z.object({ invoices: z.array(invoiceRecord) });
 /** What a client sees of an invoice: no follow-up date, no overdue flag, no other client details. */
 export const clientInvoiceRecord = invoiceRecord.omit({ organizationId: true, organizationName: true, projectId: true, followUpOn: true, overdue: true });
