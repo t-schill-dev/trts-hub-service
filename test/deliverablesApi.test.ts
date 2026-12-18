@@ -189,6 +189,22 @@ describe('deliverables API', () => {
     expect((await post({ linkUrl: 'https://lms.example/c' })).status).toBe(201); // any deliverable can be a link
   });
 
+  it('the owner can mark a deliverable approved by hand; the assistant cannot; nothing to approve without a round', async () => {
+    const h = await addClient('Harbor Health', harbor);
+    await startProject(h.projectId);
+    const design = (await list(h.projectId)).deliverables[0];
+    const mod = (await json(await ctx.post(`/api/admin/projects/${h.projectId}/deliverables`, { title: 'Module 1' }, admin))).deliverables[1];
+    const approve = (id: string, who = admin) => ctx.post(`/api/admin/deliverables/${id}/approve`, {}, who);
+    expect((await approve(design.id)).status).toBe(400); // no round posted yet
+    await ctx.post(`/api/admin/deliverables/${design.id}/rounds`, { linkUrl: 'https://lms.example/c' }, admin);
+    expect((await approve(design.id, asst)).status).toBe(403);
+    const done = (await json(await approve(design.id))).deliverables;
+    expect(done[0]).toMatchObject({ state: 'approved' });
+    expect(done[1].id).toBe(mod.id);
+    expect(done[1].state).not.toBe('locked'); // the next one opens
+    expect((await approve(design.id)).status).toBe(200); // approving again changes nothing
+  });
+
   it('a file used by a round cannot be removed, and the deliverable cannot be removed once it has a round', async () => {
     const h = await addClient('Harbor Health', harbor);
     await startProject(h.projectId);

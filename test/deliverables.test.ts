@@ -64,7 +64,7 @@ describe('deliverables', () => {
     await refused(db.rpc('admin_add_deliverable', { adminId: ADMIN, projectId: a.project, title: '   ' }), 'invalid_input').catch(() => undefined);
   });
 
-  it('order: the design document moves like any other; approved ones stay put', async () => {
+  it('order: the design document and approved ones move like any other', async () => {
     const a = await org('Harbor Health', 'dana@harbor.example');
     await toProjectPhase(a.project);
     for (const t of ['One', 'Two', 'Three']) await db.rpc('admin_add_deliverable', { adminId: ADMIN, projectId: a.project, title: t });
@@ -78,9 +78,10 @@ describe('deliverables', () => {
     expect(down.map((d: any) => d.title)).toEqual(['One', 'Design document', 'Three', 'Two']);
     const dropped = (await db.rpc<any[]>('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[2], toIndex: 0 })) as any;
     expect(dropped.map((d: any) => d.title)).toEqual(['Two', 'One', 'Design document', 'Three']);
-    // an approved one stays where it is, and nothing lands above it
+    // an approved one moves too: the order is the owner's to arrange
     await pg.query(`update portal.deliverables set status = 'approved', approved_at = now() where id = $1`, [ids[1]]);
-    await refused(db.rpc('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[1], direction: 'down' }), 'invalid_input');
+    const approvedMoved = (await db.rpc<any[]>('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[1], direction: 'down' })) as any;
+    expect(approvedMoved.map((d: any) => d.title)).toEqual(['Two', 'Design document', 'One', 'Three']);
   });
 
   it('update and remove: the design document can be removed but never made final; approved ones are fixed', async () => {

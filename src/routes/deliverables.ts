@@ -149,6 +149,16 @@ admin.post(
     return send(c, api.deliverablesResponse, { deliverables }, 201);
   }),
 );
+admin.post(
+  '/deliverables/:id/approve',
+  requireOwner,
+  handle(async (c) => {
+    const deliverables = await c.get('deps').db.rpc<List['deliverables']>('admin_approve_deliverable', {
+      adminId: adminId(c), deliverableId: pathId(c), now: nowIso(c),
+    });
+    return send(c, api.deliverablesResponse, { deliverables });
+  }),
+);
 // The client inbox: everything clients wrote, in one list. Every active staff member reads it and marks their own
 // copy read; replying uses the project messages route above (owner or assistant).
 admin.get(
