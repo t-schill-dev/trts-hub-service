@@ -14,6 +14,7 @@ export type Ctx = Context<AppEnv>;
 /** HTTP status for each known database refusal; anything else is 400. */
 const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   comments_off: 409,
+  step_has_history: 409,
   not_found: 404,
   already_exists: 409,
   not_a_client: 409,

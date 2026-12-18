@@ -481,9 +481,36 @@ adminConsoleRoutes.patch(
         now: nowIso(c),
       });
     }
+    if (b.title !== undefined || b.body !== undefined || b.forWhom !== undefined || b.dueOn !== undefined) {
+      await db.rpc('admin_update_step_details', {
+        adminId: adminId(c), stepId, title: b.title, body: b.body, forWhom: b.forWhom, dueOn: b.dueOn, now: nowIso(c),
+      });
+    }
     if (b.status !== undefined) {
       await db.rpc('admin_set_step_status', { adminId: adminId(c), stepId, status: b.status, now: nowIso(c) });
     }
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+/** Move a step up or down the list. */
+adminConsoleRoutes.post(
+  '/steps/:id/move',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const b = await body(c, api.moveStepRequest);
+    await c.get('deps').db.rpc('admin_move_step', { adminId: adminId(c), stepId, direction: b.direction, toIndex: b.toIndex, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+/** Remove a step. One with history is refused (step_has_history) unless force is sent after the warning. */
+adminConsoleRoutes.post(
+  '/steps/:id/remove',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const b = await body(c, api.removeStepRequest);
+    await c.get('deps').db.rpc('admin_remove_step', { adminId: adminId(c), stepId, force: b.force, now: nowIso(c) });
     return send(c, api.okResponse, { ok: true });
   }),
 );

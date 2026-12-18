@@ -64,19 +64,26 @@ describe('deliverables', () => {
     await refused(db.rpc('admin_add_deliverable', { adminId: ADMIN, projectId: a.project, title: '   ' }), 'invalid_input').catch(() => undefined);
   });
 
-  it('order: the design document stays first; others swap places', async () => {
+  it('order: the design document moves like any other; approved ones stay put', async () => {
     const a = await org('Harbor Health', 'dana@harbor.example');
     await toProjectPhase(a.project);
     for (const t of ['One', 'Two', 'Three']) await db.rpc('admin_add_deliverable', { adminId: ADMIN, projectId: a.project, title: t });
     const ids = (await list(a.project)).deliverables.map((d: any) => d.id);
     const moved = (await db.rpc<any[]>('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[3], direction: 'up' })) as any;
     expect(moved.map((d: any) => d.title)).toEqual(['Design document', 'One', 'Three', 'Two']);
-    await refused(db.rpc('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[1], direction: 'up' }), 'invalid_input');
-    await refused(db.rpc('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[0], direction: 'down' }), 'invalid_input');
+    await refused(db.rpc('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[0], direction: 'up' }), 'invalid_input'); // already first
     await refused(db.rpc('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[2], direction: 'down' }), 'invalid_input'); // "Two" is now last
+    // the design document can be moved down, and any deliverable dropped to the top
+    const down = (await db.rpc<any[]>('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[0], direction: 'down' })) as any;
+    expect(down.map((d: any) => d.title)).toEqual(['One', 'Design document', 'Three', 'Two']);
+    const dropped = (await db.rpc<any[]>('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[2], toIndex: 0 })) as any;
+    expect(dropped.map((d: any) => d.title)).toEqual(['Two', 'One', 'Design document', 'Three']);
+    // an approved one stays where it is, and nothing lands above it
+    await pg.query(`update portal.deliverables set status = 'approved', approved_at = now() where id = $1`, [ids[1]]);
+    await refused(db.rpc('admin_move_deliverable', { adminId: ADMIN, deliverableId: ids[1], direction: 'down' }), 'invalid_input');
   });
 
-  it('update and remove: the design document cannot be removed or made final; approved ones are fixed', async () => {
+  it('update and remove: the design document can be removed but never made final; approved ones are fixed', async () => {
     const a = await org('Harbor Health', 'dana@harbor.example');
     await toProjectPhase(a.project);
     const l = (await db.rpc<any[]>('admin_add_deliverable', { adminId: ADMIN, projectId: a.project, title: 'Module 1' })) as any;
@@ -84,11 +91,16 @@ describe('deliverables', () => {
     const upd = (await db.rpc<any[]>('admin_update_deliverable', { adminId: ADMIN, deliverableId: mod.id, title: 'Course build', reviewDays: 7 })) as any;
     expect(upd[1]).toMatchObject({ title: 'Course build', reviewDays: 7 });
     await refused(db.rpc('admin_update_deliverable', { adminId: ADMIN, deliverableId: design.id, isFinal: true }), 'invalid_input');
-    await refused(db.rpc('admin_remove_deliverable', { adminId: ADMIN, deliverableId: design.id }), 'invalid_input');
     await pg.query(`update portal.deliverables set status = 'approved', approved_at = now() where id = $1`, [design.id]);
     await refused(db.rpc('admin_update_deliverable', { adminId: ADMIN, deliverableId: design.id, title: 'x' }), 'already_approved');
+    await refused(db.rpc('admin_remove_deliverable', { adminId: ADMIN, deliverableId: design.id }), 'invalid_input');
     const removed = (await db.rpc<any[]>('admin_remove_deliverable', { adminId: ADMIN, deliverableId: mod.id })) as any;
     expect(removed.map((d: any) => d.title)).toEqual(['Design document']);
+    const b = await org('Birch Co', 'sam@birch.example');
+    await toProjectPhase(b.project);
+    const [d2] = (await list(b.project)).deliverables;
+    const gone = (await db.rpc<any[]>('admin_remove_deliverable', { adminId: ADMIN, deliverableId: d2.id })) as any;
+    expect(gone).toEqual([]);
   });
 
   it('every change is in the activity log', async () => {

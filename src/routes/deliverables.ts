@@ -133,7 +133,7 @@ admin.post(
   handle(async (c) => {
     const b = await body(c, api.moveDeliverableRequest);
     const deliverables = await c.get('deps').db.rpc<List['deliverables']>('admin_move_deliverable', {
-      adminId: adminId(c), deliverableId: pathId(c), direction: b.direction, now: nowIso(c),
+      adminId: adminId(c), deliverableId: pathId(c), direction: b.direction, toIndex: b.toIndex, now: nowIso(c),
     });
     return send(c, api.deliverablesResponse, { deliverables });
   }),

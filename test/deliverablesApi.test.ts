@@ -93,12 +93,12 @@ describe('deliverables API', () => {
     expect(renamed.deliverables[1].title).toBe('Course build');
     const moved = await json(await ctx.post(`/api/admin/deliverables/${l[2].id}/move`, { direction: 'up' }, admin));
     expect(moved.deliverables.map((d: any) => d.title)).toEqual(['Design document', 'Module 2', 'Course build']);
-    expect((await ctx.post(`/api/admin/deliverables/${l[2].id}/move`, { direction: 'up' }, admin)).status).toBe(400); // would pass the design document
+    expect((await ctx.post(`/api/admin/deliverables/${l[2].id}/move`, { direction: 'up' }, admin)).status).toBe(200); // the design document moves like the rest
     const del = (id: string, who = admin) => ctx.call(`/api/admin/deliverables/${id}`, { method: 'DELETE', headers: { ...who, 'Content-Type': 'application/json' } });
-    expect((await del(l[0].id)).status).toBe(400);
+    expect((await del(l[0].id)).status).toBe(200); // and can be removed
     expect((await del(l[1].id)).status).toBe(200);
     l = (await list(projectId)).deliverables;
-    expect(l).toHaveLength(2);
+    expect(l).toHaveLength(1);
   });
 
   it('nothing can be added during onboarding, and a bad body is refused', async () => {

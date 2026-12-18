@@ -10,14 +10,14 @@ import * as api from '../contract';
 // (staff side), and the client's stage plan and stage email choice (client side).
 
 const admin = new Hono<AppEnv>();
-for (const path of ['/templates', '/templates/*', '/projects/:id/apply-template', '/projects/:id/stage-windows', '/projects/:id/stage-windows/*', '/clients/:id/intake-answers']) {
+for (const path of ['/templates', '/templates/*', '/projects/:id/apply-template', '/projects/:id/steps', '/projects/:id/stage-windows', '/projects/:id/stage-windows/*', '/clients/:id/intake-answers']) {
   admin.use(path, requireAdmin, requireAal2);
 }
 const adminId = (c: Ctx) => c.get('admin')!.id;
 const rpc = <T = unknown>(c: Ctx, name: string, args: Record<string, unknown> = {}) =>
   c.get('deps').db.rpc<T>(name, { adminId: adminId(c), ...args, now: nowIso(c) });
 
-admin.get('/templates', handle(async (c) => send(c, api.templatesResponse, await rpc(c, 'admin_list_templates'))));
+admin.get('/templates', handle(async (c) => send(c, api.templatesResponse, await rpc(c, 'admin_list_templates', { stage: c.req.query('stage') === 'onboarding' ? 'onboarding' : 'project' }))));
 admin.get(
   '/templates/:id',
   handle(async (c) => send(c, api.templateResponse, await rpc(c, 'admin_get_template', { templateId: pathId(c) }))),
@@ -54,6 +54,15 @@ admin.post(
       now: c.get('deps').now(),
     });
     return send(c, api.applyTemplateResponse, r);
+  }),
+);
+
+admin.post(
+  '/projects/:id/steps',
+  handle(async (c) => {
+    const projectId = pathId(c);
+    const b = await body(c, api.addStepRequest);
+    return send(c, api.addStepResponse, await rpc(c, 'admin_add_step', { projectId, ...b }), 201);
   }),
 );
 
