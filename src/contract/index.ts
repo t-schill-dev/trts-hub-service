@@ -287,8 +287,23 @@ export const updateStepRequest = z
     status: z.enum(['done', 'skipped', 'open']).optional(),
     link: httpsLink.optional(),
     signingProvider: z.enum(SIGNING_PROVIDERS).nullish(),
+    /** Edit the step itself: its title, what the client reads, who it is for, its due date (null = none). */
+    title: requiredText(200).optional(),
+    body: z.string().trim().max(4000).optional(),
+    forWhom: z.enum(FOR_WHOM).optional(),
+    dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   })
-  .refine((b) => b.status !== undefined || b.link !== undefined, 'nothing to change');
+  .refine(
+    (b) => b.status !== undefined || b.link !== undefined || b.title !== undefined || b.body !== undefined || b.forWhom !== undefined || b.dueOn !== undefined,
+    'nothing to change',
+  );
+
+/** POST /admin/steps/:id/move: one place up or down (keyboard), or to a place in the list, counted from 0 (drag and drop). */
+export const moveStepRequest = z
+  .object({ direction: z.enum(['up', 'down']).optional(), toIndex: z.number().int().min(0).max(100).optional() })
+  .refine((b) => b.direction !== undefined || b.toIndex !== undefined, 'say where');
+/** POST /admin/steps/:id/remove. A step with history needs force: true, sent after the person confirms the warning. */
+export const removeStepRequest = z.object({ force: z.boolean().default(false) });
 
 /** PUT /admin/steps/:id/upload-items. Items with an id are renamed; new ones have none. */
 export const saveUploadItemsRequest = z.object({
@@ -341,6 +356,8 @@ export const step = z.object({
   signingProvider: z.enum(SIGNING_PROVIDERS).nullable(),
   linkSentAt: timestamp.nullable(),
   clientOpenedAt: timestamp.nullable(),
+  /** A review step the client asked changes on; it waits on the owner until sent again. */
+  changesRequested: z.boolean().optional(),
   unlocksAfterStepId: z.string().nullable(),
   items: z.array(uploadItem),
 });
@@ -563,8 +580,13 @@ export const clientStep = z.object({
   completedByName: z.string().nullable(),
   lockedByTitle: z.string().nullable(),
   lockedBySlot: z.enum(LINK_SLOTS).nullable(),
+  changesRequested: z.boolean().optional(),
   items: z.array(uploadItem),
 });
+/** POST /me/steps/:id/decide: approve a review step, or ask for changes (a note is required then). */
+export const decideStepRequest = z
+  .object({ decision: z.enum(['approve', 'changes']), comment: z.string().trim().max(2000).optional() })
+  .refine((b) => b.decision === 'approve' || !!b.comment, 'say what to change');
 
 /** GET /me/steps (Getting started). */
 export const clientStepsResponse = z.object({
@@ -969,6 +991,10 @@ export const crmTask = z.object({
   organizationId: z.string().nullable(),
   organizationName: z.string().nullable(),
 });
+/** A task as the Tasks page lists it: open ones, and ones finished in the last 7 days with when. */
+export const crmTaskDetail = crmTask.extend({ doneAt: z.string().nullable() });
+export const crmTasksOverviewResponse = z.object({ tasks: z.array(crmTaskDetail) });
+export type CrmTaskDetail = z.output<typeof crmTaskDetail>;
 export const crmFollowUp = z.object({
   dealId: z.string(),
   organizationId: z.string(),
@@ -1007,6 +1033,8 @@ export const addTaskRequest = z.object({
   dueOn: isoDate.nullish().transform((s) => s ?? null),
   organizationId: z.string().uuid().nullish().transform((s) => s ?? null),
 });
+/** PATCH /admin/crm/tasks/:id: the same three fields as adding one. */
+export const updateTaskRequest = addTaskRequest;
 export const addTaskResponse = z.object({ id: z.string() });
 /** POST /admin/crm/tasks/:id/done */
 export const setTaskDoneRequest = z.object({ done: z.boolean() });
@@ -1482,7 +1510,9 @@ export type InboxListResponse = z.output<typeof inboxListResponse>;
 export type InboxThreadResponse = z.output<typeof inboxThreadResponse>;
 
 /** POST /admin/deliverables/:id/move (owner only). */
-export const moveDeliverableRequest = z.object({ direction: z.enum(['up', 'down']) });
+export const moveDeliverableRequest = z
+  .object({ direction: z.enum(['up', 'down']).optional(), toIndex: z.number().int().min(0).max(100).optional() })
+  .refine((b) => b.direction !== undefined || b.toIndex !== undefined, 'say where');
 
 // ------------------------------------------------------------------- invoices (Phase 6a)
 /** US or Canadian dollars; amounts are whole cents and are never converted. */
@@ -1510,6 +1540,7 @@ export const invoiceRecord = z.object({
   overdue: z.boolean(),
   createdAt: z.string(),
 });
+export type InvoiceRecord = z.output<typeof invoiceRecord>;
 export const invoicesResponse = z.object({ invoices: z.array(invoiceRecord) });
 /** What a client sees of an invoice: no follow-up date, no overdue flag, no other client details. */
 export const clientInvoiceRecord = invoiceRecord.omit({ organizationId: true, organizationName: true, projectId: true, followUpOn: true, overdue: true });
@@ -1973,6 +2004,8 @@ export const templateSummary = z.object({
   id: z.string(),
   name: z.string(),
   service: z.string(),
+  /** 'project': one list per service; 'onboarding': a named list of onboarding steps. */
+  stage: z.enum(['onboarding', 'project']).default('project'),
   description: z.string(),
   stepCount: z.number().int(),
   updatedAt: timestamp,
@@ -1991,6 +2024,8 @@ export const templateResponse = z.object({
 /** POST /admin/templates (new) and PUT /admin/templates/:id (replace). */
 export const saveTemplateRequest = z.object({
   service: requiredText(80),
+  /** Only read for a new template. */
+  stage: z.enum(['onboarding', 'project']).optional(),
   description: optionalText(1000),
   items: stepList,
 });
@@ -1998,6 +2033,18 @@ export const saveTemplateResponse = z.object({ id: z.string() });
 /** POST /admin/projects/:id/apply-template: copy the template's steps into the project. */
 export const applyTemplateRequest = z.object({ templateId: id, kickoffDate: kickoffDay.optional() });
 export const applyTemplateResponse = z.object({ added: z.number().int(), kickoffDate: z.string() });
+/** POST /admin/projects/:id/steps: add one onboarding step by hand, at the end of the list. */
+export const addStepRequest = z.object({
+  type: z.enum(STEP_TYPES).default('approval'),
+  forWhom: z.enum(FOR_WHOM).default('client_team'),
+  title: requiredText(200),
+  body: optionalText(4000),
+  link: httpsLink,
+  /** A client action: signing, paying or booking, which sets the wording. */
+  linkSlot: z.enum(LINK_SLOTS).nullish(),
+  dueOn: kickoffDay.nullish(),
+});
+export const addStepResponse = z.object({ id: z.string() });
 
 /** One saved Tally submission: cleaned question and answer text. */
 export const intakeAnswer = z.object({ label: z.string(), value: z.string() });
@@ -2062,7 +2109,7 @@ export const setJobAlertEmailRequest = z.object({ emailOn: z.boolean() });
 // ---------------------------------------------------------------- Staff drafts (Won set-up and weekly update)
 // Text the owner reviews and sends by hand. Nothing here is sent or shown to a client.
 
-export const STAFF_DRAFT_KINDS = ['welcome', 'weekly_update'] as const;
+export const STAFF_DRAFT_KINDS = ['welcome', 'weekly_update', 'outreach'] as const;
 export const staffDraft = z.object({
   id: z.string(),
   kind: z.enum(STAFF_DRAFT_KINDS),
@@ -2086,3 +2133,99 @@ export const resolveDraftResponse = z.object({ status: z.enum(['draft', 'sent', 
 
 /** POST /public/links/visit: the website reports one visit on a tracked link. */
 export const linkVisitRequest = z.object({ ref: z.string().trim().min(1).max(60) });
+
+// ---- Cold outreach (migration 0095). Drafts only: nothing here sends an email. ----
+export const outreachCandidate = z.object({
+  organizationId: id,
+  organizationName: z.string(),
+  contactName: z.string(),
+  contactEmail: z.string(),
+  title: z.string().nullable(),
+  source: z.string().nullable(),
+  tags: z.array(z.string()),
+  need: z.string().nullable(),
+  /** Why this lead is suggested, from what the CRM already holds. */
+  fit: z.string(),
+});
+export type OutreachCandidate = z.output<typeof outreachCandidate>;
+/** GET /admin/outreach */
+export const outreachOverviewResponse = z.object({
+  paused: z.boolean(),
+  dailyCap: z.number(),
+  usedToday: z.number(),
+  leftToday: z.number(),
+  optOutLine: z.string(),
+  /** Leads still in To contact (and not suppressed), so the button can say how many there are. */
+  notContacted: z.number(),
+  candidates: z.array(outreachCandidate),
+  /** True when research and drafting use Firecrawl and Claude; false means plain template drafts. */
+  researchOn: z.boolean(),
+});
+/** POST /admin/outreach/settings (owner) */
+export const outreachSettingsRequest = z.object({
+  paused: z.boolean().optional(),
+  dailyCap: z.number().int().min(1).max(25).optional(),
+  optOutLine: z.string().trim().min(1).max(500).optional(),
+});
+export const outreachSettingsResponse = z.object({ ok: z.boolean() });
+/** POST /admin/outreach/drafts (owner): the leads the owner approved in the popup. Writes drafts, sends nothing. */
+export const outreachDraftRequest = z.object({
+  organizationIds: z.array(id).min(1).max(10),
+  /** hub: the hub writes the text. claude: placeholders are saved and the owner writes the text in a Claude chat. */
+  writer: z.enum(['hub', 'claude']).default('hub'),
+});
+export const outreachDraftResponse = z.object({
+  drafted: z.array(z.object({ organizationId: id, draftId: id })),
+  skipped: z.array(z.object({ organizationId: id, reason: z.string() })),
+});
+
+/** POST /admin/outreach/report (owner): a status report written by Claude and pasted by the owner (migration 0096). */
+export const OUTREACH_REPORT_STATUSES = ['drafted', 'sent', 'replied', 'opted_out', 'bounced', 'skipped'] as const;
+export const outreachReportItem = z.object({
+  organizationId: id,
+  status: z.enum(OUTREACH_REPORT_STATUSES),
+  subject: z.string().max(200).optional(),
+  body: z.string().max(8000).optional(),
+  note: z.string().max(300).optional(),
+});
+export type OutreachReportItem = z.output<typeof outreachReportItem>;
+export const outreachReportRequest = z.object({ items: z.array(outreachReportItem).min(1).max(30) });
+export const outreachReportResponse = z.object({
+  applied: z.number(),
+  skipped: z.array(z.object({ organizationId: z.string(), reason: z.string() })),
+});
+
+// ---- Claude connector (migration 0097): reports from Claude wait here until the owner applies them. ----
+export const connectorStateResponse = z.object({ connectorOn: z.boolean(), waiting: z.number() });
+export const connectorSetRequest = z.object({ on: z.boolean() });
+export const pendingReportItem = outreachReportItem.extend({
+  organizationName: z.string(),
+  /** What the lead's draft is now (draft, sent, discarded), or null when there is no outreach draft. */
+  draftStatus: z.string().nullable(),
+});
+export const pendingReport = z.object({ id: id, createdAt: z.string(), source: z.string(), items: z.array(pendingReportItem) });
+export const pendingReportsResponse = z.object({ reports: z.array(pendingReport) });
+export const resolvePendingRequest = z.object({ action: z.enum(['apply', 'reject']) });
+
+// ---- Saved quick actions (migration 0098): the owner's own shortcuts. Text recipes only; Apply still happens on the screen. ----
+export const QUICK_ACTION_KINDS = ['note', 'task', 'followup'] as const;
+export const quickAction = z.object({
+  id,
+  label: z.string(),
+  kind: z.enum(QUICK_ACTION_KINDS),
+  body: z.string(),
+  dueInDays: z.number().int().nullable(),
+});
+export const quickActionsResponse = z.object({ actions: z.array(quickAction) });
+export const quickActionSaveRequest = z
+  .object({
+    id: id.nullish().transform((v) => v ?? null),
+    label: z.string().trim().min(1).max(60),
+    kind: z.enum(QUICK_ACTION_KINDS),
+    body: z.string().trim().max(500).default(''),
+    dueInDays: z.number().int().min(0).max(365).nullish().transform((v) => v ?? null),
+  })
+  .refine((v) => v.kind !== 'note' || v.dueInDays === null, { message: 'A note has no date.' })
+  .refine((v) => v.kind === 'followup' || v.body.length > 0, { message: 'Add the words to use.' });
+export const quickActionSaveResponse = z.object({ id });
+export const quickActionDeleteResponse = z.object({ ok: z.literal(true) });

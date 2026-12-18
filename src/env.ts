@@ -45,6 +45,14 @@ export interface Bindings {
    * Used when set: a Worker cannot call another Worker's web address on the same account or zone.
    */
   LEDGERLINE?: { fetch(request: Request): Promise<Response> };
+  /** Secret, optional. With FIRECRAWL_API_KEY the outreach button researches each company; with this it writes the drafts with Claude. */
+  ANTHROPIC_API_KEY?: string;
+  /** Secret, optional. Firecrawl key for the outreach research step. */
+  FIRECRAWL_API_KEY?: string;
+  /** Secret, optional. Shared with the Claude connector Worker; without it the connector routes refuse. */
+  CONNECTOR_SECRET?: string;
+  /** Address of the Claude connector Worker (https, no path). Set in the Cloudflare dashboard. */
+  CLAUDE_CONNECTOR_URL?: string;
   // Public config, set in wrangler.jsonc "vars" and read through src/config.ts.
   PORTAL_URL: string;
   /** Address staff use (hub.), in staff emails and for the address check. */
@@ -84,4 +92,6 @@ export interface Variables {
   testMode?: boolean;
   /** Admin signed in with the emailed code only, on a browser that passed the authenticator within the last 24 hours. */
   trusted?: boolean;
+  /** Set by the connector routes after the shared secret passes: the owner the connector acts for. */
+  connectorAdminId?: string;
 }

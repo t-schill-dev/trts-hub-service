@@ -1,0 +1,10 @@
+{
+  // Claude connector for the hub's cold outreach. Deploy once the owner has created the KV namespace and set the secret.
+  "name": "trts-claude-connector",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "3a6e9aec29764727ac57a0c702458784" }],
+  "vars": { "HUB_URL": "https://hub-qa.traumaresponsive-trainingsolutions.com" }
+  // Secret (set by the owner, never committed): wrangler secret put CONNECTOR_SECRET
+}

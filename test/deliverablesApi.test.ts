@@ -93,12 +93,12 @@ describe('deliverables API', () => {
     expect(renamed.deliverables[1].title).toBe('Course build');
     const moved = await json(await ctx.post(`/api/admin/deliverables/${l[2].id}/move`, { direction: 'up' }, admin));
     expect(moved.deliverables.map((d: any) => d.title)).toEqual(['Design document', 'Module 2', 'Course build']);
-    expect((await ctx.post(`/api/admin/deliverables/${l[2].id}/move`, { direction: 'up' }, admin)).status).toBe(400); // would pass the design document
+    expect((await ctx.post(`/api/admin/deliverables/${l[2].id}/move`, { direction: 'up' }, admin)).status).toBe(200); // the design document moves like the rest
     const del = (id: string, who = admin) => ctx.call(`/api/admin/deliverables/${id}`, { method: 'DELETE', headers: { ...who, 'Content-Type': 'application/json' } });
-    expect((await del(l[0].id)).status).toBe(400);
+    expect((await del(l[0].id)).status).toBe(200); // and can be removed
     expect((await del(l[1].id)).status).toBe(200);
     l = (await list(projectId)).deliverables;
-    expect(l).toHaveLength(2);
+    expect(l).toHaveLength(1);
   });
 
   it('nothing can be added during onboarding, and a bad body is refused', async () => {
@@ -175,7 +175,7 @@ describe('deliverables API', () => {
     expect((await ctx.post(`/api/me/rounds/${roundId}/viewed`, {}, admin)).status).toBe(403);
   });
 
-  it('a round needs exactly one source; a link only on the final delivery; https only; another client\'s file is refused', async () => {
+  it('a round needs exactly one source; a link on any deliverable; https only; another client\'s file is refused', async () => {
     const h = await addClient('Harbor Health', harbor);
     const pine = await addClient('Pine Camp', [{ displayName: 'Sam Ortiz', email: 'sam@pine.example' }]);
     await startProject(h.projectId);
@@ -184,9 +184,25 @@ describe('deliverables API', () => {
     expect((await post({})).status).toBe(400);
     expect((await post({ documentId: await readyFile(h.organizationId), linkUrl: 'https://lms.example/c' })).status).toBe(400);
     expect((await post({ linkUrl: 'http://lms.example/c' })).status).toBe(400);
-    expect((await post({ linkUrl: 'https://lms.example/c' })).status).toBe(400); // not the final delivery
     expect((await post({ documentId: await readyFile(pine.organizationId) })).status).toBe(404);
     expect((await post({ documentId: 'not-a-uuid' })).status).toBe(400);
+    expect((await post({ linkUrl: 'https://lms.example/c' })).status).toBe(201); // any deliverable can be a link
+  });
+
+  it('the owner can mark a deliverable approved by hand; the assistant cannot; nothing to approve without a round', async () => {
+    const h = await addClient('Harbor Health', harbor);
+    await startProject(h.projectId);
+    const design = (await list(h.projectId)).deliverables[0];
+    const mod = (await json(await ctx.post(`/api/admin/projects/${h.projectId}/deliverables`, { title: 'Module 1' }, admin))).deliverables[1];
+    const approve = (id: string, who = admin) => ctx.post(`/api/admin/deliverables/${id}/approve`, {}, who);
+    expect((await approve(design.id)).status).toBe(400); // no round posted yet
+    await ctx.post(`/api/admin/deliverables/${design.id}/rounds`, { linkUrl: 'https://lms.example/c' }, admin);
+    expect((await approve(design.id, asst)).status).toBe(403);
+    const done = (await json(await approve(design.id))).deliverables;
+    expect(done[0]).toMatchObject({ state: 'approved' });
+    expect(done[1].id).toBe(mod.id);
+    expect(done[1].state).not.toBe('locked'); // the next one opens
+    expect((await approve(design.id)).status).toBe(200); // approving again changes nothing
   });
 
   it('a file used by a round cannot be removed, and the deliverable cannot be removed once it has a round', async () => {

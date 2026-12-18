@@ -590,6 +590,32 @@ describe('CRM and portal as one record', () => {
     ])).rejects.toThrow(/not_owner/);
   });
 
+  it('the owner edits a task\'s words, date and contact; the assistant cannot', async () => {
+    const orgId = await invitedClient(false);
+    const id = (await pg.query<{ id: string }>(`insert into portal.crm_tasks (title) values ('Old words') returning id`)).rows[0]!.id;
+    const patch = (body: unknown, who = OWNER) => ctx.call(`/api/admin/crm/tasks/${id}`, { method: 'PATCH', headers: { ...asStaff(who), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await patch({ title: 'New words' }, ASSISTANT)).status).toBe(403);
+    expect((await patch({ title: '   ' })).status).toBe(400);
+    expect((await patch({ title: ' New words ', dueOn: '2026-12-24', organizationId: orgId })).status).toBe(200);
+    const row = (await pg.query(`select title, due_on::text as due, organization_id from portal.crm_tasks where id = $1`, [id])).rows[0] as any;
+    expect(row).toMatchObject({ title: 'New words', due: '2026-12-24', organization_id: orgId });
+    expect((await patch({ title: 'No date now' })).status).toBe(200);
+    expect(((await pg.query(`select due_on, organization_id from portal.crm_tasks where id = $1`, [id])).rows[0] as any)).toMatchObject({ due_on: null, organization_id: null });
+  });
+
+  it('the Tasks page lists open tasks and the ones finished in the last 7 days, with when', async () => {
+    // the test clock stands at 12 Nov 2026
+    await pg.query(`insert into portal.crm_tasks (title, due_on) values ('Open one', '2026-11-12'), ('Done lately', '2026-11-10')`);
+    await pg.query(`insert into portal.crm_tasks (title, done_at) values ('Done long ago', '2026-11-01T10:00:00Z')`);
+    await pg.query(`update portal.crm_tasks set done_at = '2026-11-10T10:00:00Z' where title = 'Done lately'`);
+    const r = (await (await ctx.call('/api/admin/crm/tasks', { headers: asStaff(ASSISTANT) })).json()) as any;
+    const by = (t: string) => r.tasks.find((x: any) => x.title === t);
+    expect(by('Open one')).toMatchObject({ done: false, doneAt: null });
+    expect(by('Done lately')).toMatchObject({ done: true, doneAt: expect.any(String) });
+    expect(by('Done long ago')).toBeUndefined();
+    expect(r.tasks[0].title).toBe('Open one'); // open tasks come first
+  });
+
   it('Today lists client steps waiting on the owner, not those of archived clients', async () => {
     const orgId = await invitedClient(false);
     const step = (await pg.query<{ id: string; title: string }>(

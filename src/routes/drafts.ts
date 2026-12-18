@@ -17,7 +17,14 @@ admin.get('/drafts', handle(async (c) => send(c, api.staffDraftsResponse, await 
 admin.post(
   '/drafts/:id',
   requireOwner,
-  handle(async (c) => send(c, api.resolveDraftResponse, await rpc(c, 'admin_resolve_draft', { ...(await body(c, api.resolveDraftRequest)), draftId: pathId(c) }))),
+  handle(async (c) => {
+    const b = await body(c, api.resolveDraftRequest);
+    const draftId = pathId(c);
+    const r = await rpc(c, 'admin_resolve_draft', { ...b, draftId });
+    // A first-touch outreach draft marked Sent moves its lead from To contact to Contacted (other drafts: nothing happens).
+    if (b.status === 'sent') await rpc(c, 'admin_outreach_sent', { draftId });
+    return send(c, api.resolveDraftResponse, r);
+  }),
 );
 
 export const draftRoutes = { admin };

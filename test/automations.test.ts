@@ -1,10 +1,11 @@
 import { PGlite } from '@electric-sql/pglite';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { evaluateRule, fillTemplate, firstNameOf, planRuns, type EventFacts, type RuleFacts } from '../src/lib/automationRules';
 import { runAutomations } from '../src/lib/automations';
 import { automationEmail, AUTOMATION_OPT_OUT } from '../src/lib/mailer';
 import { DbError } from '../src/lib/db';
 import { FakeMailer, setup } from './helpers';
+import { restoreClock, shiftClock } from './shiftedClock';
 import { freshDatabase, PgDb } from './pgDb';
 
 // Automations (migration 0059): the pure rule check, then the whole flow on the real migrations in an in-memory Postgres.
@@ -16,22 +17,14 @@ const as = (email: string, aal = 'aal2') => ({ Cookie: `trts_session=tok:user-${
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** The nearest Tuesday at 10:00 US Eastern that is at least 12 hours from now (so every event time the database stamps with now() is earlier). It must also be under 7 days away: the runner drops queued work older than 7 days, and the database stamps real time. */
-function tuesday10(): Date {
-  for (let i = 0; i < 8; i++) {
-    const d = new Date(Date.now() + i * DAY);
-    const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d);
-    for (const hourUtc of [14, 15]) {
-      const t = new Date(`${ymd}T${hourUtc}:00:00Z`);
-      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(t);
-      const wd = parts.find((x) => x.type === 'weekday')!.value;
-      const hr = parts.find((x) => x.type === 'hour')!.value;
-      if (wd === 'Tue' && hr === '10' && t.getTime() - Date.now() >= 12 * HOUR) return t;
-    }
-  }
-  throw new Error('no Tuesday found');
-}
-const TUE = tuesday10();
+/** A fixed Tuesday, 10:00 US Eastern. The test database stamps rows with now(), and PGlite reads the JavaScript clock, so this file runs with that clock set to two days earlier (set once, then it keeps ticking, so rows stay in order). The tests no longer depend on the day they run. */
+const TUE = new Date('2026-12-15T15:00:00Z');
+beforeAll(() => {
+  shiftClock(new Date(TUE.getTime() - 2 * DAY));
+});
+afterAll(() => {
+  restoreClock();
+});
 const at = (ms: number) => new Date(TUE.getTime() + ms);
 
 const rule = (over: Partial<RuleFacts> = {}): RuleFacts => ({

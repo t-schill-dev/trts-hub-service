@@ -1,10 +1,11 @@
 import { PGlite } from '@electric-sql/pglite';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAutomations } from '../src/lib/automations';
 import { runDailyBrief } from '../src/lib/dailyBrief';
 import { dailyBriefEmail } from '../src/lib/mailer';
 import { DbError } from '../src/lib/db';
 import { FakeMailer, setup, testSite } from './helpers';
+import { restoreClock, shiftClock } from './shiftedClock';
 import { freshDatabase, PgDb } from './pgDb';
 
 // More Automations (migrations 0086, 0087): file uploaded, step overdue, client message, stage completed; the
@@ -24,20 +25,14 @@ const admin = as(owner);
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** A Tuesday at 10:00 US Eastern within the next week (inside the send window). */
-function tuesday10(): Date {
-  for (let i = 0; i < 8; i++) {
-    const d = new Date(Date.now() + i * DAY);
-    const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d);
-    for (const hourUtc of [14, 15]) {
-      const t = new Date(`${ymd}T${hourUtc}:00:00Z`);
-      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(t);
-      if (parts.find((x) => x.type === 'weekday')!.value === 'Tue' && parts.find((x) => x.type === 'hour')!.value === '10' && t.getTime() - Date.now() >= 12 * HOUR) return t;
-    }
-  }
-  throw new Error('no Tuesday found');
-}
-const TUE = tuesday10();
+/** A fixed Tuesday, 10:00 US Eastern. The test database stamps rows with now(), and PGlite reads the JavaScript clock, so this file runs with that clock set to two days earlier (set once, then it keeps ticking, so rows stay in order). The tests no longer depend on the day they run. */
+const TUE = new Date('2026-12-15T15:00:00Z');
+beforeAll(() => {
+  shiftClock(new Date(TUE.getTime() - 2 * DAY));
+});
+afterAll(() => {
+  restoreClock();
+});
 const at = (ms: number) => new Date(TUE.getTime() + ms);
 
 let pg: PGlite;

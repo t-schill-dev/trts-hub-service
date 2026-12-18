@@ -2,6 +2,7 @@
 // against it, and turn known refusals into clear answers.
 
 import type { Context } from 'hono';
+import { routePath } from 'hono/route';
 import type { z } from 'zod';
 import type { AppEnv } from '../app';
 import * as api from '../contract';
@@ -13,6 +14,7 @@ export type Ctx = Context<AppEnv>;
 /** HTTP status for each known database refusal; anything else is 400. */
 const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   comments_off: 409,
+  step_has_history: 409,
   not_found: 404,
   already_exists: 409,
   not_a_client: 409,
@@ -27,6 +29,7 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   forbidden: 403,
   email_in_use: 409,
   people_limit: 409,
+  quick_action_limit: 409,
   calendar_limit: 409,
   calendar_exists: 409,
   feed_unreachable: 400,
@@ -63,6 +66,11 @@ const STATUS: Record<string, 400 | 403 | 404 | 409> = {
   cr_not_approved: 409,
   impact_note_required: 400,
   template_in_use: 409,
+  outreach_paused: 409,
+  connector_off: 409,
+  outreach_cap: 409,
+  do_not_contact: 409,
+  conflict: 409,
 };
 
 /** Turn known refusals into clear answers; anything else is a 500 (logged without data). */
@@ -75,7 +83,7 @@ export function handle(fn: (c: Ctx) => Promise<Response>) {
       if (err instanceof DbError) return c.json({ error: err.reason }, STATUS[err.reason] ?? 400);
       if (err instanceof ContractError) {
         // Field path only, never the data.
-        console.error('response contract:', c.req.routePath, err.field);
+        console.error('response contract:', routePath(c), err.field);
         return c.json({ error: 'server_error' }, 500);
       }
       throw err;
