@@ -590,6 +590,19 @@ describe('CRM and portal as one record', () => {
     ])).rejects.toThrow(/not_owner/);
   });
 
+  it('the Tasks page lists open tasks and the ones finished in the last 7 days, with when', async () => {
+    // the test clock stands at 12 Nov 2026
+    await pg.query(`insert into portal.crm_tasks (title, due_on) values ('Open one', '2026-11-12'), ('Done lately', '2026-11-10')`);
+    await pg.query(`insert into portal.crm_tasks (title, done_at) values ('Done long ago', '2026-11-01T10:00:00Z')`);
+    await pg.query(`update portal.crm_tasks set done_at = '2026-11-10T10:00:00Z' where title = 'Done lately'`);
+    const r = (await (await ctx.call('/api/admin/crm/tasks', { headers: asStaff(ASSISTANT) })).json()) as any;
+    const by = (t: string) => r.tasks.find((x: any) => x.title === t);
+    expect(by('Open one')).toMatchObject({ done: false, doneAt: null });
+    expect(by('Done lately')).toMatchObject({ done: true, doneAt: expect.any(String) });
+    expect(by('Done long ago')).toBeUndefined();
+    expect(r.tasks[0].title).toBe('Open one'); // open tasks come first
+  });
+
   it('Today lists client steps waiting on the owner, not those of archived clients', async () => {
     const orgId = await invitedClient(false);
     const step = (await pg.query<{ id: string; title: string }>(

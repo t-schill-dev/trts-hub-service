@@ -328,6 +328,11 @@ crmRoutes.get(
   }),
 );
 
+crmRoutes.get(
+  '/tasks',
+  handle(async (c) => send(c, api.crmTasksOverviewResponse, await c.get('deps').db.rpc('crm_tasks_overview', { now: nowIso(c) }))),
+);
+
 crmRoutes.post(
   '/tasks',
   requireOwner,

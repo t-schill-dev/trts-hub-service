@@ -991,6 +991,10 @@ export const crmTask = z.object({
   organizationId: z.string().nullable(),
   organizationName: z.string().nullable(),
 });
+/** A task as the Tasks page lists it: open ones, and ones finished in the last 7 days with when. */
+export const crmTaskDetail = crmTask.extend({ doneAt: z.string().nullable() });
+export const crmTasksOverviewResponse = z.object({ tasks: z.array(crmTaskDetail) });
+export type CrmTaskDetail = z.output<typeof crmTaskDetail>;
 export const crmFollowUp = z.object({
   dealId: z.string(),
   organizationId: z.string(),
