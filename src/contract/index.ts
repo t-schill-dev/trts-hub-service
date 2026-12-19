@@ -2160,7 +2160,7 @@ export const pendingReport = z.object({ id: id, createdAt: z.string(), source: z
 export const pendingReportsResponse = z.object({ reports: z.array(pendingReport) });
 export const resolvePendingRequest = z.object({ action: z.enum(['apply', 'reject']) });
 
-// ---- AI start page (migration 0098): the owner asks Claude, after approving exactly what is sent. ----
+// ---- AI start page (migration 0115): the owner asks Claude, after approving exactly what is sent. ----
 export const AI_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5'] as const;
 export const aiDraft = z.object({
   id,

@@ -10,7 +10,7 @@ import * as api from '../contract';
 // AI start page. Owner only (it spends money and reads contact records). Two steps and nothing in between:
 //   POST /ai/preview  builds the masked text and returns it. It calls nothing outside.
 //   POST /ai/send     needs approved: true and sends exactly the text the owner approved to Claude, then saves the answer
-//                     as a draft ("Summary by Claude") and logs model, tokens and estimated cost (migration 0098).
+//                     as a draft ("Summary by Claude") and logs model, tokens and estimated cost (migration 0115).
 // Claude never sends an email, changes a stage or edits a contact from here. The key is the ANTHROPIC_API_KEY Cloudflare secret.
 const admin = new Hono<AppEnv>();
 admin.use('/ai', requireAdmin, requireAal2, requireOwner);

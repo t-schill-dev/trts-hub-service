@@ -4,7 +4,7 @@ import { AiError, estimateCostUsd, maskText, unmask, type AiClient } from '../sr
 import { setup } from './helpers';
 import { freshDatabase, PgDb } from './pgDb';
 
-// AI start page (migration 0098): masking, the approval gate, the log and the drafts. Claude is replaced by a fake.
+// AI start page (migration 0115): masking, the approval gate, the log and the drafts. Claude is replaced by a fake.
 const owner = 'owner@trts.example';
 const assistant = 'assistant@trts.example';
 const ADMIN = '00000000-0000-4000-8000-000000000001';
