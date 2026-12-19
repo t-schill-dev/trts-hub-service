@@ -1,5 +1,6 @@
 import type { Db } from './db';
 import { JOB_IDLE, JobFailed } from './jobHealth';
+import { screenSender } from './leadScreen';
 
 // Read-only mail sync (step 3 of docs/phases/email-steps-and-rules-2026-12-08.md). Every few minutes the Worker asks
 // Gmail, through the GMAIL federated-credential binding, for new mail and stores plain text in portal.mail_* (migration
@@ -243,6 +244,20 @@ interface SyncState {
   backfillDone: boolean;
 }
 
+/** Check new senders for leads. The owner decides on the Leads page. A failure (for example before migration 0113) never fails the sync. */
+async function screenLeads(db: Db, mailbox: string, messages: StoredMessage[], fresh: FreshMessage[]): Promise<void> {
+  const ids = new Set(fresh.filter((m) => m.direction === 'in').map((m) => m.id));
+  const senders = messages
+    .filter((m) => ids.has(m.id) && m.fromEmail)
+    .map((m) => screenSender({ email: m.fromEmail, name: m.fromName, subject: m.subject, snippet: m.snippet, body: m.body, toCount: m.to.length, threadId: m.threadId }));
+  if (!senders.length) return;
+  try {
+    await db.rpc('mail_senders_screen', { mailbox, senders });
+  } catch {
+    console.log('mail lead check skipped');
+  }
+}
+
 async function fetchAndStore(db: Db, g: GmailFetcher, mailbox: string, ids: string[]): Promise<{ n: number; fresh: FreshMessage[] }> {
   const messages: StoredMessage[] = [];
   for (const id of ids) {
@@ -256,6 +271,7 @@ async function fetchAndStore(db: Db, g: GmailFetcher, mailbox: string, ids: stri
   }
   if (!messages.length) return { n: 0, fresh: [] };
   const r = await db.rpc<{ fresh?: FreshMessage[] }>('mail_store_messages', { messages });
+  await screenLeads(db, mailbox, messages, r.fresh ?? []);
   return { n: messages.length, fresh: r.fresh ?? [] };
 }
 
