@@ -66,6 +66,17 @@ clientStepsRoutes.post(
   }),
 );
 
+/** Review and approve: the client approves, or asks for changes with a note. */
+clientStepsRoutes.post(
+  '/steps/:id/decide',
+  handle(async (c) => {
+    const stepId = pathId(c);
+    const b = await body(c, api.decideStepRequest);
+    await c.get('deps').db.rpc('client_decide_step', { personId: personId(c), stepId, decision: b.decision, comment: b.comment, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
 /** The client opened the step's link (it opens in a new tab); the step then reads "Waiting on the owner". */
 clientStepsRoutes.post(
   '/steps/:id/opened',

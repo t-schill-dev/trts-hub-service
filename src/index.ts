@@ -14,6 +14,7 @@ import { runAutomations } from './lib/automations';
 import { runDailyBrief } from './lib/dailyBrief';
 import { runWeeklyDrafts } from './lib/weeklyDrafts';
 import { runFileExpiry } from './lib/fileExpiry';
+import { runMailSync } from './lib/gmailSync';
 import { ResendMailer } from './lib/mailer';
 import { keepAwakeOutcome } from './lib/keepAwake';
 import { JOB_IDLE, JobFailed, runJobs } from './lib/jobHealth';
@@ -67,6 +68,8 @@ export default {
       runJobs(deps, [
         { key: 'team_alerts', run: () => runTeamAlerts(deps) },
         { key: 'file_expiry', run: () => runFileExpiry(deps) },
+        // Reads new mail from the Workspace mailbox into the hub (read-only). Idle where no GMAIL binding exists.
+        { key: 'mail_sync', run: () => runMailSync(deps.db, env.GMAIL, deps.now()) },
         { key: 'notification_emails', run: () => runNotificationEmails(deps) },
         { key: 'reminders', run: () => runReminders(deps) },
         { key: 'automations', run: () => runAutomations(deps) },

@@ -51,6 +51,17 @@ async function addClient(name: string, email: string) {
 }
 
 describe('service templates', () => {
+  it('keeps onboarding templates apart from project templates', async () => {
+    const items = [{ type: 'info', forWhom: 'client_team', title: 'Say hello', body: '', link: null, linkSlot: null }];
+    const made = await ctx.post('/api/admin/templates', { service: 'Quick start', stage: 'onboarding', description: '', items }, admin);
+    expect(made.status).toBe(201);
+    const onboarding = await json(await get('/api/admin/templates?stage=onboarding'));
+    expect(onboarding.templates.map((t: any) => t.service)).toEqual(['Quick start']);
+    expect(onboarding.templates[0].stage).toBe('onboarding');
+    const project = await json(await get('/api/admin/templates'));
+    expect(project.templates.map((t: any) => t.service)).not.toContain('Quick start');
+  });
+
   it('seeds one template per service and lists them for staff only', async () => {
     const r = await json(await get('/api/admin/templates'));
     expect(r.templates.map((t: any) => t.service)).toEqual(['Accessibility review', 'Custom eLearning course', 'Plain-language rewrite']);
@@ -95,6 +106,69 @@ describe('service templates', () => {
     // copied, not linked: editing the template later leaves the project's steps alone
     await pg.query(`update portal.step_template_items set title = 'Changed' where template_id = $1`, [course.id]);
     expect(((await pg.query(`select count(*)::int as n from portal.steps where title = 'Changed'`)).rows[0] as any).n).toBe(0);
+  });
+
+  it('adds one step by hand at the end of the list, with its own due date, and refuses a bad one or a closed project', async () => {
+    const c = await addClient('Acme', 'a@acme.example');
+    const projectId = c.page.projects[0].id;
+    const res = await ctx.post(`/api/admin/projects/${projectId}/steps`, { title: 'Send the brand guide', type: 'upload_request', forWhom: 'client_team', dueOn: '2027-03-10' }, admin);
+    expect(res.status).toBe(201);
+    const { id } = await json(res);
+    const rows = (await pg.query(`select id, title, type, status, sort_order, due_at from portal.steps where project_id = $1 order by sort_order`, [projectId])).rows as any[];
+    expect(rows.map((r) => r.title)).toEqual(['Welcome', 'Send the brand guide']);
+    expect(rows[1]).toMatchObject({ id, type: 'upload_request', status: 'open', sort_order: 2 });
+    expect(new Date(rows[1].due_at).toISOString()).toBe('2027-03-10T17:00:00.000Z');
+    expect(((await pg.query(`select count(*)::int as n from portal.activity_log where event = 'step_added'`)).rows[0] as any).n).toBe(1);
+    // a link only belongs on a link step; a missing title is refused; a client cannot add steps
+    expect((await ctx.post(`/api/admin/projects/${projectId}/steps`, { title: 'x', type: 'acknowledge', link: 'https://example.com' }, admin)).status).toBe(400);
+    expect((await ctx.post(`/api/admin/projects/${projectId}/steps`, { title: '  ' }, admin)).status).toBe(400);
+    expect((await ctx.post(`/api/admin/projects/${projectId}/steps`, { title: 'Sneaky' }, as('a@acme.example'))).status).toBe(403);
+    await pg.query(`update portal.projects set phase = 'closed' where id = $1`, [projectId]);
+    expect((await ctx.post(`/api/admin/projects/${projectId}/steps`, { title: 'Too late' }, admin)).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('edits, moves and removes a step; one with history needs the warning confirmed (force)', async () => {
+    const c = await addClient('Acme', 'a@acme.example');
+    const projectId = c.page.projects[0].id;
+    const add = async (title: string) => (await json(await ctx.post(`/api/admin/projects/${projectId}/steps`, { title }, admin))).id as string;
+    const a1 = await add('First');
+    const a2 = await add('Second');
+    const order = async () => ((await pg.query(`select title from portal.steps where project_id = $1 order by sort_order`, [projectId])).rows as any[]).map((r) => r.title);
+    const patch = (id: string, b: object) => ctx.call(`/api/admin/steps/${id}`, { method: 'PATCH', headers: { ...admin, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+
+    // edit: title, note, who it is for and a due date; done steps can be edited too
+    expect((await patch(a1, { status: 'done' })).status).toBe(200);
+    expect((await patch(a1, { title: 'First, renamed', body: 'Read this', forWhom: 'approver', dueOn: '2027-04-01' })).status).toBe(200);
+    const row = (await pg.query(`select title, body, for_whom, status, due_at from portal.steps where id = $1`, [a1])).rows[0] as any;
+    expect(row).toMatchObject({ title: 'First, renamed', body: 'Read this', for_whom: 'approver', status: 'done' });
+    expect(new Date(row.due_at).toISOString()).toBe('2027-04-01T16:00:00.000Z');
+    expect((await patch(a1, { dueOn: null })).status).toBe(200);
+    expect(((await pg.query(`select due_at from portal.steps where id = $1`, [a1])).rows[0] as any).due_at).toBeNull();
+    expect((await patch(a1, { title: '  ' })).status).toBe(400);
+
+    // move: swap with the neighbour; moving past the end changes nothing
+    expect(await order()).toEqual(['Welcome', 'First, renamed', 'Second']);
+    expect((await ctx.post(`/api/admin/steps/${a2}/move`, { direction: 'up' }, admin)).status).toBe(200);
+    expect(await order()).toEqual(['Welcome', 'Second', 'First, renamed']);
+    expect((await ctx.post(`/api/admin/steps/${a1}/move`, { direction: 'down' }, admin)).status).toBe(200);
+    expect(await order()).toEqual(['Welcome', 'Second', 'First, renamed']);
+
+    // drag and drop sends the place it was dropped on, counted from 0
+    expect((await ctx.post(`/api/admin/steps/${a1}/move`, { toIndex: 0 }, admin)).status).toBe(200);
+    expect(await order()).toEqual(['First, renamed', 'Welcome', 'Second']);
+    expect((await ctx.post(`/api/admin/steps/${a1}/move`, { toIndex: 2 }, admin)).status).toBe(200);
+    expect(await order()).toEqual(['Welcome', 'Second', 'First, renamed']);
+    expect((await ctx.post(`/api/admin/steps/${a1}/move`, {}, admin)).status).toBe(400);
+
+    // remove: a clean step goes at once; one that was marked done is refused until the warning is confirmed
+    expect((await ctx.post(`/api/admin/steps/${a2}/remove`, {}, admin)).status).toBe(200);
+    expect(await order()).toEqual(['Welcome', 'First, renamed']);
+    const refused = await ctx.post(`/api/admin/steps/${a1}/remove`, {}, admin);
+    expect(refused.status).toBe(409);
+    expect(await json(refused)).toEqual({ error: 'step_has_history' });
+    expect((await ctx.post(`/api/admin/steps/${a1}/remove`, { force: true }, admin)).status).toBe(200);
+    expect(await order()).toEqual(['Welcome']);
+    expect((await ctx.post(`/api/admin/steps/${a1}/remove`, { force: true }, as('a@acme.example'))).status).toBe(403);
   });
 
   it('applyTemplateToProject works without an admin (for an automation) and refuses a closed project', async () => {

@@ -45,6 +45,11 @@ export interface Bindings {
    * Used when set: a Worker cannot call another Worker's web address on the same account or zone.
    */
   LEDGERLINE?: { fetch(request: Request): Promise<Response> };
+  /**
+   * Federated credential binding to the Workspace Gmail mailbox (wrangler.jsonc "federated_credentials", name GMAIL).
+   * No key or secret: Cloudflare and Google Workload Identity Federation do the sign-in. uat first.
+   */
+  GMAIL?: { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> };
   /** Secret, optional. Also the key for the AI start page (Anthropic Console key, set in Cloudflare, never in chat). With FIRECRAWL_API_KEY the outreach button researches each company; with this it writes the drafts with Claude. */
   ANTHROPIC_API_KEY?: string;
   /** Secret, optional. Firecrawl key for the outreach research step. */

@@ -133,7 +133,7 @@ admin.post(
   handle(async (c) => {
     const b = await body(c, api.moveDeliverableRequest);
     const deliverables = await c.get('deps').db.rpc<List['deliverables']>('admin_move_deliverable', {
-      adminId: adminId(c), deliverableId: pathId(c), direction: b.direction, now: nowIso(c),
+      adminId: adminId(c), deliverableId: pathId(c), direction: b.direction, toIndex: b.toIndex, now: nowIso(c),
     });
     return send(c, api.deliverablesResponse, { deliverables });
   }),
@@ -147,6 +147,16 @@ admin.post(
       adminId: adminId(c), deliverableId: pathId(c), documentId: b.documentId ?? null, linkUrl: b.linkUrl ?? null, note: b.note, now: nowIso(c),
     });
     return send(c, api.deliverablesResponse, { deliverables }, 201);
+  }),
+);
+admin.post(
+  '/deliverables/:id/approve',
+  requireOwner,
+  handle(async (c) => {
+    const deliverables = await c.get('deps').db.rpc<List['deliverables']>('admin_approve_deliverable', {
+      adminId: adminId(c), deliverableId: pathId(c), now: nowIso(c),
+    });
+    return send(c, api.deliverablesResponse, { deliverables });
   }),
 );
 // The client inbox: everything clients wrote, in one list. Every active staff member reads it and marks their own

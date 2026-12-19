@@ -540,7 +540,7 @@ describe('default onboarding steps', () => {
   it('starts with the seven standard steps', async () => {
     const items = (await defaultSteps()) as any[];
     expect(items.map((i) => i.type)).toEqual([
-      'info', 'info', 'external_link', 'external_link', 'upload_request', 'acknowledge', 'external_link',
+      'info', 'info', 'external_link', 'external_link', 'upload_request', 'approval', 'external_link',
     ]);
     expect(items.filter((i) => i.linkSlot).map((i) => i.linkSlot)).toEqual(['agreement', 'deposit_invoice', 'kickoff']);
   });
@@ -551,6 +551,16 @@ describe('default onboarding steps', () => {
     expect(all).toHaveLength(8);
     expect(all.at(-1)).toMatchObject({ type: 'external_link', title: 'Intake form (optional)', link: null, startsOff: true, reminderDaysBefore: null });
     expect(all.slice(0, 7).every((i) => !i.startsOff && i.reminderDaysBefore === 2)).toBe(true);
+  });
+
+  it('saves the whole list as the page sends it back, with one title changed', async () => {
+    const all = ((await (await ctx.call('/api/admin/templates/default', { headers: admin() })).json()) as any).items as any[];
+    const edited = all.map((i, n) => (n === 1 ? { ...i, title: 'Your proposal, edited' } : i));
+    const put = await ctx.send('PUT', '/api/admin/templates/default', { items: edited }, admin());
+    expect(put.status).toBe(200);
+    const after = ((await (await ctx.call('/api/admin/templates/default', { headers: admin() })).json()) as any).items as any[];
+    expect(after[1].title).toBe('Your proposal, edited');
+    expect(after).toHaveLength(8);
   });
 
   it('saves an edited list, used by the next client', async () => {
