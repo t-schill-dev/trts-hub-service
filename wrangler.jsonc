@@ -59,6 +59,19 @@
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
       // Books QA (Ledgerline API worker for QA, same database): the hub reads it worker to worker, so no web address is called.
       "services": [{ "binding": "LEDGERLINE", "service": "ledgerline-ai-qa" }],
+      // Gmail for hello@ (read-only for now). Keyless: Cloudflare signs a short-lived token for this Worker,
+      // Google Workload Identity Federation trusts it, and the service account acts for hello@ through
+      // domain-wide delegation. The Google side only trusts this Worker (uat); prod is added later.
+      "federated_credentials": [
+        {
+          "binding": "GMAIL",
+          "provider": "gcp",
+          "workload_identity_provider": "projects/548646278886/locations/global/workloadIdentityPools/workers/providers/cloudflare",
+          "service_account": "hub-mail-reader@constant-setup-518223-n6.iam.gserviceaccount.com",
+          "subject": "hello@traumaresponsive-trainingsolutions.com",
+          "scopes": ["https://www.googleapis.com/auth/gmail.readonly"]
+        }
+      ],
       // Every 5 minutes: email staff about team messages unread for 10+ minutes.
       "triggers": { "crons": ["*/5 * * * *"] },
       "vars": {
