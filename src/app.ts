@@ -43,6 +43,7 @@ import { calendarRoutes } from './routes/calendar';
 import { projectsOverviewRoutes } from './routes/projectsOverview';
 import { booksRoutes } from './routes/books';
 import { gmailStatusRoutes } from './routes/gmailStatus';
+import { mailRoutes } from './routes/mail';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -145,6 +146,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', projectsOverviewRoutes.admin);
   protectedApi.route('/admin', booksRoutes.admin);
   protectedApi.route('/admin', gmailStatusRoutes.admin);
+  protectedApi.route('/admin', mailRoutes.admin);
   protectedApi.route('/admin', quickActionRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
