@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { resolveGmail } from '../lib/gmailOauth';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin } from '../middleware';
 
@@ -13,7 +14,7 @@ const TIMEOUT_MS = 8000;
 const admin = new Hono<AppEnv>();
 admin.use('/email/*', requireAdmin, requireAal2);
 admin.get('/email/connection', async (c) => {
-  const gmail = c.env.GMAIL;
+  const gmail = resolveGmail(c.env);
   if (!gmail) return c.json({ connected: false, error: 'not_configured' }, 503);
   let res: Response;
   try {

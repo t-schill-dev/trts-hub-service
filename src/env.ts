@@ -50,6 +50,10 @@ export interface Bindings {
    * No key or secret: Cloudflare and Google Workload Identity Federation do the sign-in. uat first.
    */
   GMAIL?: { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> };
+  /** Secrets, optional, uat only. A free test Gmail signs in with an OAuth refresh token instead of the Workspace binding. Set in Cloudflare, never in chat. */
+  GMAIL_OAUTH_CLIENT_ID?: string;
+  GMAIL_OAUTH_CLIENT_SECRET?: string;
+  GMAIL_OAUTH_REFRESH_TOKEN?: string;
   /** Secret, optional. Also the key for the AI start page (Anthropic Console key, set in Cloudflare, never in chat). With FIRECRAWL_API_KEY the outreach button researches each company; with this it writes the drafts with Claude. */
   ANTHROPIC_API_KEY?: string;
   /** Secret, optional. Firecrawl key for the outreach research step. */
