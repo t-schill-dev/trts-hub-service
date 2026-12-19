@@ -1,4 +1,3 @@
-import { forgetThisDevice } from '../lib/trustedDevice';
 import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import {
@@ -131,10 +130,9 @@ authRoutes.post('/test-sign-in', async (c) => {
 
 authRoutes.post('/sign-out', async (c) => {
   clearTestCookie(c);
-  // Signing out on purpose ends the once-a-day trust on this browser. The automatic idle sign-out
-  // (the page sends idle: true) keeps it, which is the whole point of the 24 hours.
-  const body = (await c.req.json().catch(() => null)) as { idle?: unknown } | null;
-  if (body?.idle !== true) forgetThisDevice(c);
+  // Signing out, by hand or by the idle timer, keeps the once-a-day trust on this browser (owner, 2026-12-19:
+  // it was asked again after a manual sign-out). The trust ends after 24 hours, when an authenticator is removed,
+  // or when a recovery code is used.
   const { directory, verifyToken } = c.get('deps');
   const token = readAccessCookie(c);
   const session = token ? await verifyToken(token) : null;

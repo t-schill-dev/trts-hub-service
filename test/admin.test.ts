@@ -187,17 +187,12 @@ describe('once-a-day authenticator (trusted device)', () => {
     expect((await ctx.call('/api/admin/security/authenticators', { headers: fresh })).status).toBe(200);
   });
 
-  it('signing out on purpose ends the trust on that browser', async () => {
+  it('signing out, by hand or by the idle timer, keeps the trust on that browser', async () => {
     const { ctx, device } = await verified();
-    const out = await ctx.post('/api/auth/sign-out', {}, { Cookie: `trts_session=tok:user-${owner}:aal1; ${device}` });
-    const line = setCookies(out).find((l) => l.startsWith('trts_device='))!;
-    expect(line).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/i);
-  });
-
-  it('the automatic idle sign-out keeps the trust on that browser', async () => {
-    const { ctx, device } = await verified();
-    const out = await ctx.post('/api/auth/sign-out', { idle: true }, { Cookie: `trts_session=tok:user-${owner}:aal1; ${device}` });
-    expect(setCookies(out).find((l) => l.startsWith('trts_device='))).toBeUndefined();
+    for (const body of [{}, { idle: true }]) {
+      const out = await ctx.post('/api/auth/sign-out', body, { Cookie: `trts_session=tok:user-${owner}:aal1; ${device}` });
+      expect(setCookies(out).find((l) => l.startsWith('trts_device='))).toBeUndefined();
+    }
   });
 
   it('a client cookie never makes a client an admin', async () => {
