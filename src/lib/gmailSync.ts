@@ -61,6 +61,77 @@ export async function modifyThread(g: GmailFetcher, threadId: string, action: Ma
   if (!res.ok) throw new GmailHttpError(res.status);
 }
 
+async function send<T>(g: GmailFetcher, method: 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  const res = await g.fetch(`${API}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) throw new GmailHttpError(res.status);
+  return (res.status === 204 ? {} : await res.json().catch(() => ({}))) as T;
+}
+
+/** Folders: Gmail's own user labels (system labels such as INBOX are not folders here). */
+export async function listUserLabels(g: GmailFetcher): Promise<{ id: string; name: string }[]> {
+  const r = await get<{ labels?: { id: string; name: string; type?: string }[] }>(g, '/labels');
+  return (r.labels ?? []).filter((l) => l.type === 'user').map((l) => ({ id: l.id, name: l.name }));
+}
+export const createLabel = (g: GmailFetcher, name: string) =>
+  send<{ id: string; name: string }>(g, 'POST', '/labels', { name, labelListVisibility: 'labelShow', messageListVisibility: 'show' });
+export const deleteLabel = (g: GmailFetcher, id: string) => send<unknown>(g, 'DELETE', `/labels/${encodeURIComponent(id)}`);
+/** Put a conversation in a folder or take it out, and any other label change, in one call. */
+export const modifyThreadLabels = (g: GmailFetcher, threadId: string, add: string[], remove: string[]) =>
+  send<unknown>(g, 'POST', `/threads/${encodeURIComponent(threadId)}/modify`, { addLabelIds: add, removeLabelIds: remove });
+
+// ------------------------------------------------------------------------------------------ filters (hub rules)
+export interface MailRule {
+  id: string;
+  field: 'from' | 'subject';
+  value: string;
+  labelId: string | null;
+  star: boolean;
+  markRead: boolean;
+  skipInbox: boolean;
+}
+interface FreshMessage {
+  id: string;
+  threadId: string;
+  direction: 'in' | 'out';
+  fromName: string;
+  fromEmail: string;
+  subject: string;
+}
+const matches = (r: MailRule, m: FreshMessage) => (r.field === 'from' ? `${m.fromName} ${m.fromEmail}` : m.subject).toLowerCase().includes(r.value.toLowerCase());
+
+/** Apply the owner's filters to mail that just arrived. One Gmail call per conversation. A failure is logged and the mail stays where it landed. */
+export async function applyRules(db: Db, g: GmailFetcher, fresh: FreshMessage[]): Promise<void> {
+  const incoming = fresh.filter((m) => m.direction === 'in');
+  if (!incoming.length) return;
+  const rules = await db.rpc<MailRule[]>('mail_rules_active', {});
+  if (!rules.length) return;
+  const byThread = new Map<string, { add: Set<string>; remove: Set<string> }>();
+  for (const m of incoming) {
+    for (const r of rules) {
+      if (!matches(r, m)) continue;
+      const t = byThread.get(m.threadId) ?? { add: new Set<string>(), remove: new Set<string>() };
+      if (r.labelId) t.add.add(r.labelId);
+      if (r.star) t.add.add('STARRED');
+      if (r.markRead) t.remove.add('UNREAD');
+      if (r.skipInbox) t.remove.add('INBOX');
+      byThread.set(m.threadId, t);
+    }
+  }
+  for (const [threadId, t] of byThread) {
+    try {
+      await modifyThreadLabels(g, threadId, [...t.add], [...t.remove]);
+      await db.rpc('mail_apply_labels', { threadId, add: [...t.add], remove: [...t.remove] });
+    } catch (e) {
+      console.log(`mail rule not applied: ${e instanceof GmailHttpError ? `gmail_${e.status}` : 'error'}`);
+    }
+  }
+}
+
 // ------------------------------------------------------------------------------------------ reading one message
 interface Part {
   mimeType?: string;
@@ -172,7 +243,7 @@ interface SyncState {
   backfillDone: boolean;
 }
 
-async function fetchAndStore(db: Db, g: GmailFetcher, mailbox: string, ids: string[]): Promise<number> {
+async function fetchAndStore(db: Db, g: GmailFetcher, mailbox: string, ids: string[]): Promise<{ n: number; fresh: FreshMessage[] }> {
   const messages: StoredMessage[] = [];
   for (const id of ids) {
     try {
@@ -183,8 +254,9 @@ async function fetchAndStore(db: Db, g: GmailFetcher, mailbox: string, ids: stri
       throw e;
     }
   }
-  if (messages.length) await db.rpc('mail_store_messages', { messages });
-  return messages.length;
+  if (!messages.length) return { n: 0, fresh: [] };
+  const r = await db.rpc<{ fresh?: FreshMessage[] }>('mail_store_messages', { messages });
+  return { n: messages.length, fresh: r.fresh ?? [] };
 }
 
 export interface SyncResult {
@@ -207,12 +279,14 @@ export async function syncMail(db: Db, g: GmailFetcher, now: Date): Promise<Sync
       state.backfillDone = false;
     }
     const mailbox = state.mailbox!;
+    // Folders: keep the hub's list of Gmail labels current (also picks up folders made in Gmail itself).
+    await listUserLabels(g).then((labels) => db.rpc('mail_labels_store', { labels }), () => undefined);
 
     if (!state.backfillDone) {
       const q = new URLSearchParams({ q: BACKFILL_QUERY, maxResults: String(BATCH) });
       if (state.pageToken) q.set('pageToken', state.pageToken);
       const list = await get<{ messages?: { id: string }[]; nextPageToken?: string }>(g, `/messages?${q}`);
-      const stored = await fetchAndStore(db, g, mailbox, (list.messages ?? []).map((x) => x.id));
+      const { n: stored } = await fetchAndStore(db, g, mailbox, (list.messages ?? []).map((x) => x.id));
       await db.rpc('mail_sync_state_set', {
         pageToken: list.nextPageToken ?? '',
         backfillDone: !list.nextPageToken,
@@ -259,7 +333,8 @@ export async function syncMail(db: Db, g: GmailFetcher, now: Date): Promise<Sync
       await db.rpc('mail_sync_state_set', { historyId: profile.historyId, reset: true, now: nowIso });
       return { stored: 0, mode: 'restart' };
     }
-    const stored = await fetchAndStore(db, g, mailbox, [...ids]);
+    const { n: stored, fresh } = await fetchAndStore(db, g, mailbox, [...ids]);
+    await applyRules(db, g, fresh); // new mail only: the first 30-day read never runs filters
     await db.rpc('mail_sync_state_set', { historyId: newest, error: '', touched: true, now: nowIso });
     return { stored, mode: 'history' };
   } catch (e) {

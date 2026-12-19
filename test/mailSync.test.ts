@@ -39,14 +39,20 @@ function msg(id: string, threadId: string, over: Partial<GmailMessage> & { from?
 }
 
 /** A fake Gmail: a mailbox of messages, a history list and a count of requests. */
-function gmail(opts: { messages: GmailMessage[]; history?: { ids: string[]; historyId: string }; historyStatus?: number; pageSize?: number }) {
+function gmail(opts: { messages: GmailMessage[]; history?: { ids: string[]; historyId: string }; historyStatus?: number; pageSize?: number; labels?: { id: string; name: string; type: string }[] }) {
   const calls: string[] = [];
+  const posts: { path: string; body: any }[] = [];
   const g: GmailFetcher = {
-    fetch: async (input) => {
+    fetch: async (input, init) => {
       const url = new URL(String(input));
       const path = url.pathname.replace('/gmail/v1/users/me', '');
       calls.push(path + url.search);
       const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+      if (init?.method === 'POST') {
+        posts.push({ path, body: init.body ? JSON.parse(String(init.body)) : null });
+        return json({});
+      }
+      if (path === '/labels') return json({ labels: opts.labels ?? [] });
       if (path === '/profile') return json({ emailAddress: MAILBOX, historyId: '100' });
       if (path === '/messages') {
         const size = Number(url.searchParams.get('maxResults'));
@@ -65,7 +71,7 @@ function gmail(opts: { messages: GmailMessage[]; history?: { ids: string[]; hist
       return json({}, 404);
     },
   };
-  return { g, calls };
+  return { g, calls, posts };
 }
 const state = () => db.rpc<any>('mail_sync_state_get', {});
 const list = (folder = 'inbox', q = '') => db.rpc<any>('admin_mail_threads', { adminId: OWNER, folder, q });
@@ -240,5 +246,98 @@ describe('star, read, unread and Trash', () => {
     expect((await act('nope', 'star')).status).toBe(404);
     expect((await act('t1', 'explode')).status).toBe(400);
     expect(sent).toHaveLength(0);
+  });
+});
+
+
+describe('folders and filters', () => {
+  const FOLDER = { id: 'Label_7', name: 'Camps', type: 'user' };
+  it('keeps Gmail user labels as folders and ignores system labels', async () => {
+    const { g } = gmail({ messages: [], labels: [FOLDER, { id: 'INBOX', name: 'INBOX', type: 'system' }] });
+    await syncMail(db, g, NOW);
+    expect(await db.rpc('admin_mail_labels', { adminId: OWNER })).toEqual({ items: [{ id: 'Label_7', name: 'Camps' }] });
+  });
+
+  it('runs filters on new mail only, never on the first 30-day read', async () => {
+    const old = msg('1', 't1', { from: 'Old <old@camp.example>' });
+    const all = [old];
+    const { g, posts } = gmail({ messages: all, labels: [FOLDER], history: { ids: ['2'], historyId: '120' } });
+    await syncMail(db, g, NOW); // first read, stores the old message
+    await db.rpc('admin_mail_rule_save', { adminId: OWNER, name: 'Camps', field: 'from', value: '@camp.example', labelId: 'Label_7', star: true, markRead: true, skipInbox: true });
+    expect(posts).toHaveLength(0); // the rule did not touch the old mail
+    all.push(msg('2', 't2', { from: 'New <new@camp.example>' }), msg('3', 't3', { from: 'Else <x@other.example>' }));
+    (g as any); // history lists message 2 only
+    const r = await syncMail(db, g, NOW);
+    expect(r.mode).toBe('history');
+    expect(posts).toEqual([{ path: '/threads/t2/modify', body: { addLabelIds: ['Label_7', 'STARRED'], removeLabelIds: ['UNREAD', 'INBOX'] } }]);
+    const inFolder = await db.rpc<any>('admin_mail_threads', { adminId: OWNER, folder: 'label:Label_7' });
+    expect(inFolder.items.map((i: any) => i.id)).toEqual(['t2']);
+    expect(inFolder.items[0]).toMatchObject({ unread: false, starred: true });
+    expect((await list('inbox')).items.find((i: any) => i.id === 't1').starred).toBe(false);
+  });
+
+  it('subject filters match too, and a filter that cannot reach Gmail does not stop the sync', async () => {
+    const all = [msg('1', 't1')];
+    const f = gmail({ messages: all, history: { ids: ['2'], historyId: '120' } });
+    await syncMail(db, f.g, NOW);
+    await db.rpc('admin_mail_rule_save', { adminId: OWNER, field: 'subject', value: 'invoice', star: true });
+    all.push(msg('2', 't2', { subject: 'Your Invoice 12' }));
+    const failing: GmailFetcher = { fetch: (i, init) => (init?.method === 'POST' ? Promise.resolve(new Response('{}', { status: 500 })) : f.g.fetch(i, init)) };
+    expect((await syncMail(db, failing, NOW)).stored).toBe(1);
+    expect((await state()).lastError).toBeNull();
+  });
+
+  describe('through the API', () => {
+    let ctx: ReturnType<typeof setup>;
+    let posts: { method: string; path: string; body: any }[];
+    beforeEach(async () => {
+      posts = [];
+      const fake: GmailFetcher = {
+        fetch: async (input, init) => {
+          const path = new URL(String(input)).pathname.replace('/gmail/v1/users/me', '');
+          posts.push({ method: init?.method ?? 'GET', path, body: init?.body ? JSON.parse(String(init.body)) : null });
+          if (path === '/labels' && init?.method === 'POST') return new Response(JSON.stringify({ id: 'Label_9', name: JSON.parse(String(init.body)).name }), { status: 200 });
+          return new Response('{}', { status: 200 });
+        },
+      };
+      ctx = setup({ db, env: { GMAIL: fake } as never });
+      ctx.directory.admins.push({ id: OWNER, authUserId: `user-${owner}`, email: owner, role: 'owner' }, { id: ASSISTANT, authUserId: `user-${assistant}`, email: assistant, role: 'assistant' });
+      ctx.auth.verifiedFactors.set(`user-${owner}`, 'f1');
+      ctx.auth.verifiedFactors.set(`user-${assistant}`, 'f2');
+      await syncMail(db, gmail({ messages: [msg('1', 't1')] }).g, NOW);
+    });
+    it('makes a folder in Gmail, files a conversation in it and takes it out again', async () => {
+      const made = await ctx.post('/api/admin/email/labels', { name: 'Clients' }, asOwner);
+      expect(made.status).toBe(200);
+      expect(posts.at(-1)).toEqual({ method: 'POST', path: '/labels', body: { name: 'Clients', labelListVisibility: 'labelShow', messageListVisibility: 'show' } });
+      const labels = (await (await ctx.call('/api/admin/email/labels', { headers: asOwner })).json()) as any;
+      expect(labels.items).toEqual([{ id: 'Label_9', name: 'Clients' }]);
+      expect((await ctx.post('/api/admin/email/threads/t1/label', { labelId: 'Label_9', on: true }, asOwner)).status).toBe(200);
+      expect(posts.at(-1)?.body).toEqual({ addLabelIds: ['Label_9'], removeLabelIds: [] });
+      expect(((await (await ctx.call('/api/admin/email/threads/t1', { headers: asOwner })).json()) as any).labels).toEqual(['Label_9']);
+      expect((await list('label:Label_9')).items).toHaveLength(1);
+      await ctx.post('/api/admin/email/threads/t1/label', { labelId: 'Label_9', on: false }, asOwner);
+      expect((await list('label:Label_9')).items).toHaveLength(0);
+      expect((await ctx.post('/api/admin/email/threads/t1/label', { labelId: 'Nope', on: true }, asOwner)).status).toBe(404);
+    });
+    it('deleting a folder removes it in Gmail and clears it from filters', async () => {
+      await ctx.post('/api/admin/email/labels', { name: 'Clients' }, asOwner);
+      await ctx.post('/api/admin/email/rules', { field: 'from', value: 'jordan', labelId: 'Label_9', star: true }, asOwner);
+      const del = await ctx.call('/api/admin/email/labels/Label_9', { method: 'DELETE', headers: { ...asOwner, 'Content-Type': 'application/json' } });
+      expect(del.status).toBe(200);
+      expect(posts.at(-1)).toMatchObject({ method: 'DELETE', path: '/labels/Label_9' });
+      const rules = (await (await ctx.call('/api/admin/email/rules', { headers: asOwner })).json()) as any;
+      expect(rules.items[0]).toMatchObject({ labelId: null, star: true, enabled: true });
+    });
+    it('saves, lists and deletes filters; a filter must do something; only the owner may', async () => {
+      const saved = await ctx.post('/api/admin/email/rules', { name: 'Jordan', field: 'from', value: 'jordan@', star: true }, asOwner);
+      expect(saved.status).toBe(200);
+      const id = ((await saved.json()) as any).id;
+      expect(((await (await ctx.call('/api/admin/email/rules', { headers: asOwner })).json()) as any).items).toHaveLength(1);
+      expect((await ctx.post('/api/admin/email/rules', { field: 'from', value: 'x' }, asOwner)).status).toBe(400);
+      expect((await ctx.post('/api/admin/email/rules', { field: 'from', value: 'x', star: true }, asAssistant)).status).toBe(403);
+      expect((await ctx.call(`/api/admin/email/rules/${id}`, { method: 'DELETE', headers: { ...asOwner, 'Content-Type': 'application/json' } })).status).toBe(200);
+      expect(((await (await ctx.call('/api/admin/email/rules', { headers: asOwner })).json()) as any).items).toHaveLength(0);
+    });
   });
 });

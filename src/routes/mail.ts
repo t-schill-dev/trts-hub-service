@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { handle, nowIso, send, type Ctx } from '../lib/http';
-import { GmailHttpError, MAIL_ACTIONS, modifyThread, syncMail } from '../lib/gmailSync';
+import { createLabel, deleteLabel, GmailHttpError, MAIL_ACTIONS, modifyThread, modifyThreadLabels, syncMail } from '../lib/gmailSync';
 import { JobFailed } from '../lib/jobHealth';
 import * as api from '../contract';
 
@@ -13,6 +13,10 @@ import * as api from '../contract';
 const admin = new Hono<AppEnv>();
 admin.use('/email/threads', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/threads/*', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/labels', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/labels/*', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/rules', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/rules/*', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/sync', requireAdmin, requireAal2, requireOwner);
 
 const rpc = (c: Ctx, name: string, args: Record<string, unknown> = {}) =>
@@ -69,6 +73,101 @@ admin.post(
     }
     const a = MAIL_ACTIONS[body.data.action];
     await rpc(c, 'mail_set_thread_labels', { threadId, add: [...a.add], remove: [...a.remove] });
+    return c.json({ ok: true });
+  }),
+);
+
+// ---------------------------------------------------------------- folders (Gmail labels)
+admin.get(
+  '/email/labels',
+  handle(async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return send(c, api.mailLabelsResponse, await rpc(c, 'admin_mail_labels'));
+  }),
+);
+
+admin.post(
+  '/email/labels',
+  handle(async (c) => {
+    const gmail = c.env.GMAIL;
+    if (!gmail) return c.json({ error: 'not_configured' }, 503);
+    const body = api.mailCreateLabelRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_input' }, 400);
+    let made: { id: string; name: string };
+    try {
+      made = await createLabel(gmail, body.data.name);
+    } catch (e) {
+      // 409: Gmail already has a label with that name.
+      return c.json({ ok: false, error: e instanceof GmailHttpError && e.status === 409 ? 'label_exists' : e instanceof GmailHttpError && e.status === 403 ? 'gmail_read_only' : 'gmail_refused' }, 502);
+    }
+    return c.json(await rpc(c, 'admin_mail_label_add', { id: made.id, name: made.name }));
+  }),
+);
+
+admin.delete(
+  '/email/labels/:id',
+  handle(async (c) => {
+    const gmail = c.env.GMAIL;
+    if (!gmail) return c.json({ error: 'not_configured' }, 503);
+    const id = (c.req.param('id') ?? '').slice(0, 64);
+    try {
+      await deleteLabel(gmail, id);
+    } catch (e) {
+      if (!(e instanceof GmailHttpError && e.status === 404)) return c.json({ ok: false, error: 'gmail_refused' }, 502);
+    }
+    await rpc(c, 'admin_mail_label_remove', { id });
+    return c.json({ ok: true });
+  }),
+);
+
+// Put one conversation in a folder or take it out. Gmail first, then the hub's copy.
+admin.post(
+  '/email/threads/:id/label',
+  handle(async (c) => {
+    const gmail = c.env.GMAIL;
+    if (!gmail) return c.json({ error: 'not_configured' }, 503);
+    const body = api.mailThreadLabelRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_input' }, 400);
+    const threadId = (c.req.param('id') ?? '').slice(0, 64);
+    await rpc(c, 'admin_mail_thread', { threadId });
+    const known = api.mailLabelsResponse.parse(await rpc(c, 'admin_mail_labels'));
+    if (!known.items.some((l) => l.id === body.data.labelId)) return c.json({ error: 'not_found' }, 404);
+    const add = body.data.on ? [body.data.labelId] : [];
+    const remove = body.data.on ? [] : [body.data.labelId];
+    try {
+      await modifyThreadLabels(gmail, threadId, add, remove);
+    } catch (e) {
+      return c.json({ ok: false, error: e instanceof GmailHttpError && e.status === 403 ? 'gmail_read_only' : 'gmail_refused' }, 502);
+    }
+    await rpc(c, 'mail_set_thread_labels', { threadId, add, remove });
+    return c.json({ ok: true });
+  }),
+);
+
+// ---------------------------------------------------------------- filters (hub rules on new mail)
+admin.get(
+  '/email/rules',
+  handle(async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return send(c, api.mailRulesResponse, await rpc(c, 'admin_mail_rules'));
+  }),
+);
+
+admin.post(
+  '/email/rules',
+  handle(async (c) => {
+    const body = api.mailRuleRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_input' }, 400);
+    return c.json(await rpc(c, 'admin_mail_rule_save', body.data));
+  }),
+);
+
+admin.delete(
+  '/email/rules/:id',
+  handle(async (c) => {
+    const id = c.req.param('id') ?? '';
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: 'not_found' }, 404);
+    await rpc(c, 'admin_mail_rule_delete', { id });
     return c.json({ ok: true });
   }),
 );

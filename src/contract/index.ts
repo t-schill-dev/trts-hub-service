@@ -2231,10 +2231,45 @@ export const quickActionSaveResponse = z.object({ id });
 export const quickActionDeleteResponse = z.object({ ok: z.literal(true) });
 
 // ------------------------------------------------------------------- mail (read-only sync, migration 0110)
-export const mailFolder = z.enum(['inbox', 'sent', 'starred', 'trash']);
+export const mailFolder = z.union([z.enum(['inbox', 'sent', 'starred', 'trash']), z.string().regex(/^label:[A-Za-z0-9_-]{1,64}$/)]);
 /** POST /admin/email/threads/:id/action: what to do to one conversation, in Gmail and in the hub's copy. */
 export const mailAction = z.enum(['star', 'unstar', 'read', 'unread', 'trash', 'restore']);
 export const mailActionRequest = z.object({ action: mailAction });
+/** Folders are Gmail labels. */
+export const mailLabelsResponse = z.object({ items: z.array(z.object({ id: z.string(), name: z.string() })) });
+export const mailCreateLabelRequest = z.object({ name: z.string().trim().min(1).max(60) });
+/** POST /admin/email/threads/:id/label: put the conversation in a folder (on) or take it out (off). */
+export const mailThreadLabelRequest = z.object({ labelId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), on: z.boolean() });
+/** Filters: a rule on NEW mail whose sender or subject contains some text. */
+export const mailRuleRequest = z
+  .object({
+    id: z.string().uuid().optional(),
+    name: z.string().trim().max(100).default(''),
+    field: z.enum(['from', 'subject']),
+    value: z.string().trim().min(1).max(200),
+    labelId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).nullable().default(null),
+    star: z.boolean().default(false),
+    markRead: z.boolean().default(false),
+    skipInbox: z.boolean().default(false),
+    enabled: z.boolean().default(true),
+  })
+  .refine((r) => r.labelId !== null || r.star || r.markRead || r.skipInbox, 'a rule needs something to do');
+export const mailRulesResponse = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      field: z.enum(['from', 'subject']),
+      value: z.string(),
+      labelId: z.string().nullable(),
+      star: z.boolean(),
+      markRead: z.boolean(),
+      skipInbox: z.boolean(),
+      enabled: z.boolean(),
+    }),
+  ),
+});
+export type MailRuleRequest = z.input<typeof mailRuleRequest>;
 export type MailAction = z.output<typeof mailAction>;
 /** GET /admin/email/threads?folder=&q=&offset=: the owner's copy of the Workspace mailbox, newest conversation first. */
 export const mailThreadsResponse = z.object({
@@ -2264,6 +2299,8 @@ export const mailThreadResponse = z.object({
   unread: z.boolean(),
   starred: z.boolean(),
   trashed: z.boolean(),
+  /** Folder (label) ids this conversation is in. */
+  labels: z.array(z.string()),
   messages: z.array(
     z.object({
       id: z.string(),
