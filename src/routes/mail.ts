@@ -45,7 +45,11 @@ admin.get(
       unread += page.items.filter((t) => t.unread).length;
       if (page.items.length < 100) break;
     }
-    return send(c, api.mailUnreadResponse, { unread });
+    // Senders waiting on the Leads page. Before migration 0113 there is no such list: count none.
+    const leads = await rpc(c, 'admin_mail_leads', { state: 'pending', limit: 1 })
+      .then((r) => Number((r as { pending?: number }).pending ?? 0))
+      .catch(() => 0);
+    return send(c, api.mailUnreadResponse, { unread, leads });
   }),
 );
 
@@ -161,6 +165,26 @@ admin.post(
 );
 
 // ---------------------------------------------------------------- filters (hub rules on new mail)
+admin.use('/email/leads', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/leads/*', requireAdmin, requireAal2, requireOwner);
+admin.get(
+  '/email/leads',
+  handle(async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const state = c.req.query('state') === 'decided' ? 'decided' : 'pending';
+    return send(c, api.mailLeadsResponse, await rpc(c, 'admin_mail_leads', { state }));
+  }),
+);
+
+admin.post(
+  '/email/leads/decide',
+  handle(async (c) => {
+    const body = api.mailLeadDecideRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_input' }, 400);
+    return send(c, api.mailLeadDecideResponse, await rpc(c, 'admin_mail_lead_decide', body.data));
+  }),
+);
+
 admin.get(
   '/email/rules',
   handle(async (c) => {
