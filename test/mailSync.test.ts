@@ -257,6 +257,40 @@ describe('star, read, unread and Trash', () => {
 });
 
 
+describe('lead check', () => {
+  const lead = (subject: string, from: string) => msg('9', 't9', { subject, from, body: 'Can we talk about a training course and your rates?' });
+  it('lists a likely lead from new mail and adds it as a normal lead when the owner says so', async () => {
+    const { g } = gmail({ messages: [lead('Training course for our staff?', 'Sam Roe <sam@school.example>')] });
+    await syncMail(db, g, NOW);
+    const l = await db.rpc<any>('admin_mail_leads', { adminId: OWNER });
+    expect(l.pending).toBe(1);
+    expect(l.items[0].email).toBe('sam@school.example');
+    expect(l.items[0].reasons.length).toBeGreaterThan(0);
+    const r = await db.rpc<any>('admin_mail_lead_decide', { adminId: OWNER, email: 'sam@school.example', action: 'add' });
+    expect(r.status).toBe('lead');
+    expect(r.organizationId).toBeTruthy();
+    expect((await db.rpc<any>('admin_mail_leads', { adminId: OWNER })).pending).toBe(0);
+    const decided = await db.rpc<any>('admin_mail_leads', { adminId: OWNER, state: 'decided' });
+    expect(decided.items[0].status).toBe('lead');
+    const known = await db.rpc<any>('mail_senders_screen', { mailbox: MAILBOX, senders: [{ email: 'sam@school.example', name: 'Sam', score: 5, reasons: ['x'], auto: false }] });
+    expect(known.screened).toBe(0);
+    expect((await db.rpc<any>('admin_mail_leads', { adminId: OWNER })).pending).toBe(0);
+  });
+  it('files automatic senders as not a lead at once, and the owner can reopen or block', async () => {
+    const { g } = gmail({ messages: [msg('8', 't8', { from: 'Shop <noreply@shop.example>', subject: 'Your order' })] });
+    await syncMail(db, g, NOW);
+    expect((await db.rpc<any>('admin_mail_leads', { adminId: OWNER })).pending).toBe(0);
+    const d = await db.rpc<any>('admin_mail_leads', { adminId: OWNER, state: 'decided' });
+    expect(d.items[0]).toMatchObject({ email: 'noreply@shop.example', status: 'not_lead', auto: true });
+    expect((await db.rpc<any>('admin_mail_lead_decide', { adminId: OWNER, email: 'noreply@shop.example', action: 'reopen' })).status).toBe('pending');
+    expect((await db.rpc<any>('admin_mail_lead_decide', { adminId: OWNER, email: 'noreply@shop.example', action: 'block' })).status).toBe('blocked');
+  });
+  it('is owner only', async () => {
+    const e = await db.rpc('admin_mail_leads', { adminId: ASSISTANT }).then(() => null, (x) => x);
+    expect(e).toBeInstanceOf(DbError);
+  });
+});
+
 describe('folders and filters', () => {
   const FOLDER = { id: 'Label_7', name: 'Camps', type: 'user' };
   it('keeps Gmail user labels as folders and ignores system labels', async () => {
