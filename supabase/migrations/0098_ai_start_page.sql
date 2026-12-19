@@ -1,4 +1,4 @@
--- AI start page (Claude through the Anthropic Messages API). NOT applied yet: waits for the owner's OK. Apply after 0097.
+-- AI start page (Claude through the Anthropic Messages API). Applied on uat 2026-12-19 with the owner's OK. Apply after 0097.
 -- One table, three functions. portal.ai_drafts holds both the result and the call log: every call that reaches Claude
 -- leaves one row with the model, input and output tokens and an estimated cost in US dollars, and the text Claude wrote
 -- ("Summary by Claude"), saved as a DRAFT for the owner to read. The text that was SENT to Claude is NOT stored, only
