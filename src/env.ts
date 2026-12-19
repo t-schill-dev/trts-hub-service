@@ -50,7 +50,7 @@ export interface Bindings {
    * No key or secret: Cloudflare and Google Workload Identity Federation do the sign-in. uat first.
    */
   GMAIL?: { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> };
-  /** Secret, optional. With FIRECRAWL_API_KEY the outreach button researches each company; with this it writes the drafts with Claude. */
+  /** Secret, optional. Also the key for the AI start page (Anthropic Console key, set in Cloudflare, never in chat). With FIRECRAWL_API_KEY the outreach button researches each company; with this it writes the drafts with Claude. */
   ANTHROPIC_API_KEY?: string;
   /** Secret, optional. Firecrawl key for the outreach research step. */
   FIRECRAWL_API_KEY?: string;
