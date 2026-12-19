@@ -2,12 +2,13 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { handle, nowIso, send, type Ctx } from '../lib/http';
-import { syncMail } from '../lib/gmailSync';
+import { GmailHttpError, MAIL_ACTIONS, modifyThread, syncMail } from '../lib/gmailSync';
 import { JobFailed } from '../lib/jobHealth';
 import * as api from '../contract';
 
 // The hub's read-only copy of the Workspace mailbox (migration 0110, lib/gmailSync.ts). Owner only: mail is private.
-// Nothing here sends, deletes or changes mail in Gmail. "Check now" runs the same read the schedule runs.
+// Star, read, unread and Trash change the thread in Gmail first (gmail.modify), then the hub's copy. Nothing is sent and
+// nothing is deleted for good. "Check now" runs the same read the schedule runs.
 
 const admin = new Hono<AppEnv>();
 admin.use('/email/threads', requireAdmin, requireAal2, requireOwner);
@@ -47,6 +48,28 @@ admin.post(
     } catch (e) {
       return c.json({ ok: false, error: e instanceof JobFailed ? e.reason : 'mail_sync_error' }, 502);
     }
+  }),
+);
+
+admin.post(
+  '/email/threads/:id/action',
+  handle(async (c) => {
+    const gmail = c.env.GMAIL;
+    if (!gmail) return c.json({ error: 'not_configured' }, 503);
+    const body = api.mailActionRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_input' }, 400);
+    const threadId = (c.req.param('id') ?? '').slice(0, 64);
+    // The thread must be in the hub's copy first (this answers not_found for anything else).
+    await rpc(c, 'admin_mail_thread', { threadId });
+    try {
+      await modifyThread(gmail, threadId, body.data.action);
+    } catch (e) {
+      // 403 here means the Google delegation does not allow changes yet (gmail.modify).
+      return c.json({ ok: false, error: e instanceof GmailHttpError && e.status === 403 ? 'gmail_read_only' : 'gmail_refused' }, 502);
+    }
+    const a = MAIL_ACTIONS[body.data.action];
+    await rpc(c, 'mail_set_thread_labels', { threadId, add: [...a.add], remove: [...a.remove] });
+    return c.json({ ok: true });
   }),
 );
 
