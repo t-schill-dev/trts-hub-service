@@ -46,7 +46,7 @@ export interface Bindings {
    */
   LEDGERLINE?: { fetch(request: Request): Promise<Response> };
   /**
-   * Federated credential binding to Gmail for hello@ (wrangler.jsonc "federated_credentials", name GMAIL).
+   * Federated credential binding to the Workspace Gmail mailbox (wrangler.jsonc "federated_credentials", name GMAIL).
    * No key or secret: Cloudflare and Google Workload Identity Federation do the sign-in. uat first.
    */
   GMAIL?: { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> };
