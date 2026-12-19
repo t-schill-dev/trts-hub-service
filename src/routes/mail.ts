@@ -33,6 +33,22 @@ admin.get(
   }),
 );
 
+admin.use('/email/unread', requireAdmin, requireAal2, requireOwner);
+// The number beside Email in the menu: unread conversations in the inbox. It counts up to 500 so one call stays small.
+admin.get(
+  '/email/unread',
+  handle(async (c) => {
+    c.header('Cache-Control', 'no-store');
+    let unread = 0;
+    for (let offset = 0; offset < 500; offset += 100) {
+      const page = api.mailThreadsResponse.parse(await rpc(c, 'admin_mail_threads', { folder: 'inbox', q: '', offset, limit: 100 }));
+      unread += page.items.filter((t) => t.unread).length;
+      if (page.items.length < 100) break;
+    }
+    return send(c, api.mailUnreadResponse, { unread });
+  }),
+);
+
 admin.get(
   '/email/threads/:id',
   handle(async (c) => {

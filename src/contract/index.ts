@@ -2316,5 +2316,8 @@ export const mailThreadResponse = z.object({
     }),
   ),
 });
+// How many conversations in the inbox are unread (for the number beside Email in the menu).
+export const mailUnreadResponse = z.object({ unread: z.number() });
+export type MailUnreadResponse = z.output<typeof mailUnreadResponse>;
 export type MailThreadsResponse = z.output<typeof mailThreadsResponse>;
 export type MailThreadResponse = z.output<typeof mailThreadResponse>;
