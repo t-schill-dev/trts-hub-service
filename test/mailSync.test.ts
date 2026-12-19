@@ -177,6 +177,13 @@ describe('who can read the mail', () => {
     expect((await ctx.call('/api/admin/email/threads', { headers: asAssistant })).status).toBe(403);
     expect((await ctx.call('/api/admin/email/threads')).status).toBe(401);
   });
+  it('counts the unread inbox conversations for the menu, for the owner only', async () => {
+    const r = await ctx.call('/api/admin/email/unread', { headers: asOwner });
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as any).unread).toBe(1);
+    expect((await ctx.call('/api/admin/email/unread', { headers: asAssistant })).status).toBe(403);
+    expect((await ctx.call('/api/admin/email/unread')).status).toBe(401);
+  });
   it('the database refuses a non-owner too', async () => {
     const e = await db.rpc('admin_mail_threads', { adminId: ASSISTANT, folder: 'inbox' }).then(() => null, (x) => x);
     expect(e).toBeInstanceOf(DbError);
