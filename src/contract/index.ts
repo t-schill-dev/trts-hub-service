@@ -2271,6 +2271,18 @@ export const mailRulesResponse = z.object({
 });
 export type MailRuleRequest = z.input<typeof mailRuleRequest>;
 export type MailAction = z.output<typeof mailAction>;
+/** POST /admin/email/send: one message from the mailbox. A reply names the conversation it answers. */
+const mailAddress = z.string().trim().toLowerCase().max(320).regex(/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/);
+export const mailSendRequest = z.object({
+  to: z.array(mailAddress).min(1).max(10),
+  cc: z.array(mailAddress).max(10).default([]),
+  subject: z.string().trim().min(1).max(300).refine((v) => !/[\r\n]/.test(v), 'one line'),
+  body: z.string().min(1).max(20_000),
+  replyToThreadId: z.string().max(64).optional(),
+});
+export type MailSendRequest = z.input<typeof mailSendRequest>;
+export const mailSendResponse = z.object({ ok: z.literal(true), id: z.string(), threadId: z.string() });
+export type MailSendResponse = z.output<typeof mailSendResponse>;
 /** GET /admin/email/threads?folder=&q=&offset=: the owner's copy of the Workspace mailbox, newest conversation first. */
 export const mailThreadsResponse = z.object({
   mailbox: z.string().nullable(),

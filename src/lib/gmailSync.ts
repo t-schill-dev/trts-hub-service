@@ -72,6 +72,92 @@ async function send<T>(g: GmailFetcher, method: 'POST' | 'DELETE', path: string,
   return (res.status === 204 ? {} : await res.json().catch(() => ({}))) as T;
 }
 
+// ------------------------------------------------------------------------------------------ sending
+export interface OutgoingMail {
+  from: string;
+  to: string[];
+  cc?: string[];
+  subject: string;
+  body: string;
+  /** Reply in this Gmail conversation: threads the message and sets In-Reply-To and References. */
+  threadId?: string;
+  inReplyTo?: string;
+  references?: string;
+}
+
+/** A header value may never carry a line break: that is how extra headers (Bcc, another To) get smuggled in. */
+export class UnsafeHeader extends Error {
+  constructor() {
+    super('unsafe header');
+    this.name = 'UnsafeHeader';
+  }
+}
+const noBreaks = (v: string): string => {
+  if (/[\r\n\u0085\u2028\u2029\0]/.test(v)) throw new UnsafeHeader();
+  return v;
+};
+const ADDRESS = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
+/** One plain address only. Display names are not accepted: the owner types addresses. */
+export const cleanAddress = (v: string): string => {
+  const a = noBreaks(v).trim();
+  if (!ADDRESS.test(a) || a.length > 320) throw new UnsafeHeader();
+  return a;
+};
+/** RFC 2047 so a subject with accents or emoji survives; plain ASCII is left as it is. */
+const encodeSubject = (v: string): string => {
+  const s = noBreaks(v).trim();
+  // eslint-disable-next-line no-control-regex
+  if (/^[\x20-\x7e]*$/.test(s)) return s;
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return `=?UTF-8?B?${btoa(bin)}?=`;
+};
+const toB64 = (bytes: Uint8Array): string => {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+};
+const b64url = (bytes: Uint8Array): string => toB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** The message as Gmail wants it (RFC 2822, UTF-8 plain text, base64 body). Throws UnsafeHeader for anything that could add a header. */
+export function buildRaw(m: OutgoingMail): string {
+  const lines = [
+    `From: ${cleanAddress(m.from)}`,
+    `To: ${m.to.map(cleanAddress).join(', ')}`,
+    ...(m.cc?.length ? [`Cc: ${m.cc.map(cleanAddress).join(', ')}`] : []),
+    `Subject: ${encodeSubject(m.subject)}`,
+    ...(m.inReplyTo ? [`In-Reply-To: ${noBreaks(m.inReplyTo).trim()}`] : []),
+    ...(m.references ? [`References: ${noBreaks(m.references).trim()}`] : []),
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+  ];
+  const body = toB64(new TextEncoder().encode(m.body.replace(/\r?\n/g, '\r\n'))).replace(/(.{76})/g, '$1\r\n');
+  return b64url(new TextEncoder().encode(`${lines.join('\r\n')}\r\n${body}`));
+}
+
+/** The ids Gmail needs to thread a reply: Message-ID of the newest message, and the References chain so far. */
+export async function replyHeaders(g: GmailFetcher, threadId: string): Promise<{ inReplyTo?: string; references?: string }> {
+  const t = await get<{ messages?: { payload?: { headers?: { name: string; value: string }[] } }[] }>(
+    g,
+    `/threads/${encodeURIComponent(threadId)}?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References`,
+  );
+  const last = t.messages?.[t.messages.length - 1];
+  const h = (n: string) => last?.payload?.headers?.find((x) => x.name.toLowerCase() === n)?.value?.replace(/[\r\n]+/g, ' ').trim();
+  const id = h('message-id');
+  if (!id) return {};
+  const prev = h('references');
+  return { inReplyTo: id, references: [prev, id].filter(Boolean).join(' ').slice(-900) };
+}
+
+/** Send one message as the mailbox (needs the gmail.send scope). Returns Gmail's message id. */
+export async function sendMail(g: GmailFetcher, m: OutgoingMail): Promise<{ id: string; threadId: string }> {
+  const raw = buildRaw(m);
+  return send<{ id: string; threadId: string }>(g, 'POST', '/messages/send', { raw, ...(m.threadId ? { threadId: m.threadId } : {}) });
+}
+
 /** Folders: Gmail's own user labels (system labels such as INBOX are not folders here). */
 export async function listUserLabels(g: GmailFetcher): Promise<{ id: string; name: string }[]> {
   const r = await get<{ labels?: { id: string; name: string; type?: string }[] }>(g, '/labels');

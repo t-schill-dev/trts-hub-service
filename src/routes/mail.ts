@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { handle, nowIso, send, type Ctx } from '../lib/http';
-import { createLabel, deleteLabel, GmailHttpError, MAIL_ACTIONS, modifyThread, modifyThreadLabels, syncMail } from '../lib/gmailSync';
+import { createLabel, deleteLabel, GmailHttpError, MAIL_ACTIONS, modifyThread, modifyThreadLabels, replyHeaders, sendMail, syncMail, UnsafeHeader } from '../lib/gmailSync';
 import { JobFailed } from '../lib/jobHealth';
 import * as api from '../contract';
 
@@ -18,6 +18,7 @@ admin.use('/email/labels/*', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/rules', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/rules/*', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/sync', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/send', requireAdmin, requireAal2, requireOwner);
 
 const rpc = (c: Ctx, name: string, args: Record<string, unknown> = {}) =>
   c.get('deps').db.rpc<unknown>(name, { adminId: c.get('admin')!.id, ...args, now: nowIso(c) });
@@ -54,6 +55,45 @@ admin.get(
   handle(async (c) => {
     c.header('Cache-Control', 'no-store');
     return send(c, api.mailThreadResponse, await rpc(c, 'admin_mail_thread', { threadId: (c.req.param('id') ?? '').slice(0, 64) }));
+  }),
+);
+
+/** Most messages the mailbox may send in 24 hours through the hub (a simple guard against a mistake or a stolen session). */
+export const SEND_CAP = 50;
+
+// Send or reply. The owner always presses Send; nothing here runs on its own. Checked first: recipients marked do not
+// contact (migration 0114) and the daily cap. Then Gmail sends it (gmail.send), and the same read the schedule runs
+// stores the sent copy so it shows in Sent at once.
+admin.post(
+  '/email/send',
+  handle(async (c) => {
+    const gmail = c.env.GMAIL;
+    if (!gmail) return c.json({ error: 'not_configured' }, 503);
+    const body = api.mailSendRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_input' }, 400);
+    const { to, cc, subject, body: text, replyToThreadId } = body.data;
+    const everyone = [...new Set([...to, ...cc])];
+    let check: { blocked: string[]; sentLast24h: number };
+    try {
+      check = (await rpc(c, 'admin_mail_send_check', { emails: everyone })) as { blocked: string[]; sentLast24h: number };
+    } catch {
+      // Fail closed: without the check the do-not-contact list cannot be honoured.
+      return c.json({ ok: false, error: 'send_check_unavailable' }, 503);
+    }
+    if (check.blocked.length) return c.json({ ok: false, error: 'do_not_contact', recipients: check.blocked }, 409);
+    if (check.sentLast24h >= SEND_CAP) return c.json({ ok: false, error: 'daily_cap' }, 429);
+    if (replyToThreadId) await rpc(c, 'admin_mail_thread', { threadId: replyToThreadId }); // 404 when the hub does not know it
+    try {
+      const mailbox = ((await rpc(c, 'mail_sync_state_get')) as { mailbox: string | null }).mailbox;
+      if (!mailbox) return c.json({ ok: false, error: 'not_configured' }, 503);
+      const thread = replyToThreadId ? await replyHeaders(gmail, replyToThreadId) : {};
+      const sent = await sendMail(gmail, { from: mailbox, to, cc, subject, body: text, threadId: replyToThreadId, ...thread });
+      await syncMail(c.get('deps').db, gmail, c.get('deps').now()).catch(() => undefined);
+      return c.json({ ok: true, id: sent.id, threadId: sent.threadId });
+    } catch (e) {
+      if (e instanceof UnsafeHeader) return c.json({ ok: false, error: 'invalid_input' }, 400);
+      return c.json({ ok: false, error: e instanceof GmailHttpError && e.status === 403 ? 'gmail_scope_missing' : 'gmail_refused' }, 502);
+    }
   }),
 );
 
