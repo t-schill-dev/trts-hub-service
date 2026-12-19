@@ -180,3 +180,65 @@ describe('who can read the mail', () => {
     expect(r.status).toBe(503);
   });
 });
+
+describe('star, read, unread and Trash', () => {
+  let ctx: ReturnType<typeof setup>;
+  let sent: { path: string; body: string | null }[];
+  let status: number;
+  beforeEach(async () => {
+    sent = [];
+    status = 200;
+    const fake: GmailFetcher = {
+      fetch: async (input, init) => {
+        sent.push({ path: new URL(String(input)).pathname.replace('/gmail/v1/users/me', ''), body: (init?.body as string) ?? null });
+        return new Response('{}', { status });
+      },
+    };
+    ctx = setup({ db, env: { GMAIL: fake } as never });
+    ctx.directory.admins.push({ id: OWNER, authUserId: `user-${owner}`, email: owner, role: 'owner' }, { id: ASSISTANT, authUserId: `user-${assistant}`, email: assistant, role: 'assistant' });
+    ctx.auth.verifiedFactors.set(`user-${owner}`, 'f1');
+    ctx.auth.verifiedFactors.set(`user-${assistant}`, 'f2');
+    const { g } = gmail({ messages: [msg('1', 't1'), msg('2', 't2')] });
+    await syncMail(db, g, NOW);
+  });
+  const act = (id: string, action: string, headers: Record<string, string> = asOwner) => ctx.post(`/api/admin/email/threads/${id}/action`, { action }, headers);
+
+  it('stars a conversation in Gmail and in the hub, and lists it under Starred', async () => {
+    expect((await act('t1', 'star')).status).toBe(200);
+    expect(sent[0]).toEqual({ path: '/threads/t1/modify', body: JSON.stringify({ addLabelIds: ['STARRED'], removeLabelIds: [] }) });
+    expect((await list('starred')).items.map((i: any) => i.id)).toEqual(['t1']);
+    expect((await list('inbox')).items.find((i: any) => i.id === 't1').starred).toBe(true);
+    await act('t1', 'unstar');
+    expect((await list('starred')).items).toHaveLength(0);
+  });
+  it('marks read and unread', async () => {
+    expect((await list()).items.every((i: any) => i.unread)).toBe(true);
+    await act('t1', 'read');
+    expect((await list()).items.find((i: any) => i.id === 't1').unread).toBe(false);
+    await act('t1', 'unread');
+    expect((await list()).items.find((i: any) => i.id === 't1').unread).toBe(true);
+  });
+  it('Delete moves to Trash (never a permanent delete) and Restore brings it back', async () => {
+    expect((await act('t2', 'trash')).status).toBe(200);
+    expect(sent[0]).toEqual({ path: '/threads/t2/trash', body: null });
+    expect((await list('inbox')).items.map((i: any) => i.id)).toEqual(['t1']);
+    expect((await list('trash')).items.map((i: any) => i.id)).toEqual(['t2']);
+    expect((await act('t2', 'restore')).status).toBe(200);
+    expect(sent[1]?.path).toBe('/threads/t2/untrash');
+    expect((await list('inbox')).items).toHaveLength(2);
+    expect((await list('trash')).items).toHaveLength(0);
+  });
+  it('changes nothing here when Gmail refuses, and says why', async () => {
+    status = 403;
+    const r = await act('t1', 'star');
+    expect(r.status).toBe(502);
+    expect(((await r.json()) as any).error).toBe('gmail_read_only');
+    expect((await list('starred')).items).toHaveLength(0);
+  });
+  it('is owner only, needs a real conversation and a known action', async () => {
+    expect((await act('t1', 'star', asAssistant)).status).toBe(403);
+    expect((await act('nope', 'star')).status).toBe(404);
+    expect((await act('t1', 'explode')).status).toBe(400);
+    expect(sent).toHaveLength(0);
+  });
+});

@@ -2231,7 +2231,11 @@ export const quickActionSaveResponse = z.object({ id });
 export const quickActionDeleteResponse = z.object({ ok: z.literal(true) });
 
 // ------------------------------------------------------------------- mail (read-only sync, migration 0110)
-export const mailFolder = z.enum(['inbox', 'sent']);
+export const mailFolder = z.enum(['inbox', 'sent', 'starred', 'trash']);
+/** POST /admin/email/threads/:id/action: what to do to one conversation, in Gmail and in the hub's copy. */
+export const mailAction = z.enum(['star', 'unstar', 'read', 'unread', 'trash', 'restore']);
+export const mailActionRequest = z.object({ action: mailAction });
+export type MailAction = z.output<typeof mailAction>;
 /** GET /admin/email/threads?folder=&q=&offset=: the owner's copy of the Workspace mailbox, newest conversation first. */
 export const mailThreadsResponse = z.object({
   mailbox: z.string().nullable(),
@@ -2246,6 +2250,7 @@ export const mailThreadsResponse = z.object({
       lastAt: z.string(),
       messageCount: z.number(),
       unread: z.boolean(),
+      starred: z.boolean(),
       lastDirection: z.enum(['in', 'out']).nullable(),
       lastFromName: z.string().nullable(),
       lastFromEmail: z.string().nullable(),
@@ -2257,6 +2262,8 @@ export const mailThreadResponse = z.object({
   id: z.string(),
   subject: z.string(),
   unread: z.boolean(),
+  starred: z.boolean(),
+  trashed: z.boolean(),
   messages: z.array(
     z.object({
       id: z.string(),

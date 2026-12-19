@@ -69,7 +69,7 @@
           "workload_identity_provider": "projects/548646278886/locations/global/workloadIdentityPools/workers/providers/cloudflare",
           "service_account": "hub-mail-reader@constant-setup-518223-n6.iam.gserviceaccount.com",
           "subject": "saige@tr-trainingsolutions.com",
-          "scopes": ["https://www.googleapis.com/auth/gmail.readonly"]
+          "scopes": ["https://www.googleapis.com/auth/gmail.modify"]
         }
       ],
       // Every 5 minutes: email staff about team messages unread for 10+ minutes.

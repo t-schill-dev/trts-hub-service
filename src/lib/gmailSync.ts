@@ -3,7 +3,7 @@ import { JOB_IDLE, JobFailed } from './jobHealth';
 
 // Read-only mail sync (step 3 of docs/phases/email-steps-and-rules-2026-12-08.md). Every few minutes the Worker asks
 // Gmail, through the GMAIL federated-credential binding, for new mail and stores plain text in portal.mail_* (migration
-// 0110). Nothing is sent, deleted, labelled or marked read in Gmail. The first run reads the last 30 days a page at a
+// 0110). The sync only reads; star, read, unread and Trash are separate actions (modifyThread). The first run reads the last 30 days a page at a
 // time; after that it follows Gmail's history position, and starts the 30-day read again if Gmail says the position is
 // too old. Email is untrusted data: only text is kept, and nothing in a message is ever followed.
 
@@ -29,6 +29,36 @@ async function get<T>(g: GmailFetcher, path: string): Promise<T> {
   const res = await g.fetch(`${API}${path}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) throw new GmailHttpError(res.status);
   return (await res.json()) as T;
+}
+
+/** What each action does to a conversation in Gmail, and the same labels to keep in the hub's copy. */
+export const MAIL_ACTIONS = {
+  star: { add: ['STARRED'], remove: [] as string[] },
+  unstar: { add: [] as string[], remove: ['STARRED'] },
+  read: { add: [] as string[], remove: ['UNREAD'] },
+  unread: { add: ['UNREAD'], remove: [] as string[] },
+  trash: { add: ['TRASH'], remove: ['INBOX'] },
+  restore: { add: ['INBOX'], remove: ['TRASH'] },
+} as const;
+export type MailActionName = keyof typeof MAIL_ACTIONS;
+
+/** Change one thread in Gmail (needs the gmail.modify scope). Delete is Trash, never a permanent delete. */
+export async function modifyThread(g: GmailFetcher, threadId: string, action: MailActionName): Promise<void> {
+  const a = MAIL_ACTIONS[action];
+  const id = encodeURIComponent(threadId);
+  const [path, body] =
+    action === 'trash'
+      ? [`/threads/${id}/trash`, undefined]
+      : action === 'restore'
+        ? [`/threads/${id}/untrash`, undefined]
+        : [`/threads/${id}/modify`, JSON.stringify({ addLabelIds: a.add, removeLabelIds: a.remove })];
+  const res = await g.fetch(`${API}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) throw new GmailHttpError(res.status);
 }
 
 // ------------------------------------------------------------------------------------------ reading one message
