@@ -6,8 +6,7 @@
 // What it does NOT cover: changing authenticators or recovery codes (Settings > Sign-in security) still needs a
 // fresh authenticator code in the current session (requireFreshAal2), and the sensitive actions that already ask
 // for a code (remove a person, change the approver, change the people limit) still ask. Signing out, removing an
-// authenticator and using a recovery code end the trust on that browser. Signing out does not (it stays for the
-// 24 hours, so signing out and back in with the emailed code does not ask for the authenticator again).
+// authenticator and using a recovery code all end the trust on that browser.
 
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
