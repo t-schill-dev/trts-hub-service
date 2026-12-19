@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin } from '../middleware';
 
-// Email connection check (read-only). The hub reaches Gmail for the hello@ mailbox through the GMAIL
+// Email connection check (read-only). The hub reaches Gmail for the Workspace mailbox (the "subject" in wrangler.jsonc) through the GMAIL
 // binding in wrangler.jsonc. It is a Cloudflare federated credential: Cloudflare signs a short-lived
 // token for this Worker and Google exchanges it, so no Google key file is stored anywhere.
 // This route only asks Gmail who the mailbox is and answers that, so the owner can see the link works
