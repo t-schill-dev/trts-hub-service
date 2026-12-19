@@ -47,15 +47,23 @@ export async function trustThisDevice(c: Context<AppEnv>, authUserId: string, no
 /** Is this browser trusted for this sign-in account right now? */
 export async function deviceIsTrusted(c: Context<AppEnv>, authUserId: string, nowMs: number): Promise<boolean> {
   const value = getCookie(c, TRUST_COOKIE);
-  if (!value || typeof c.env.SUPABASE_SERVICE_KEY !== 'string' || !c.env.SUPABASE_SERVICE_KEY) return false;
-  const [body, sig] = value.split('.');
-  if (!body || !sig) return false;
-  try {
-    if (!sameBytes(fromB64url(sig), await sign(key(c), body))) return false;
-    const claim = JSON.parse(new TextDecoder().decode(fromB64url(body))) as { u?: unknown; exp?: unknown };
-    return claim.u === authUserId && typeof claim.exp === 'number' && claim.exp * 1000 > nowMs;
-  } catch {
+  // The reason is logged (never the cookie), so a "why was I asked again" question can be answered from the logs.
+  const no = (reason: string) => {
+    console.log(`trusted device: no (${reason})`);
     return false;
+  };
+  if (!value) return no('no cookie');
+  if (typeof c.env.SUPABASE_SERVICE_KEY !== 'string' || !c.env.SUPABASE_SERVICE_KEY) return no('no key');
+  const [body, sig] = value.split('.');
+  if (!body || !sig) return no('malformed');
+  try {
+    if (!sameBytes(fromB64url(sig), await sign(key(c), body))) return no('bad signature');
+    const claim = JSON.parse(new TextDecoder().decode(fromB64url(body))) as { u?: unknown; exp?: unknown };
+    if (claim.u !== authUserId) return no('other account');
+    if (typeof claim.exp !== 'number' || claim.exp * 1000 <= nowMs) return no('expired');
+    return true;
+  } catch {
+    return no('unreadable');
   }
 }
 
