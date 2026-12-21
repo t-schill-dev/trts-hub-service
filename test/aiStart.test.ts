@@ -68,6 +68,19 @@ describe('AI start page API', () => {
     expect(j.defaultModel).toBe('claude-haiku-5-5');
   });
 
+  it('keeps question and client summary within 2000 characters, cutting the summary', async () => {
+    const org = await lead();
+    const q = 'x'.repeat(1990);
+    const res = await post('/api/admin/ai/preview', { text: q, organizationId: org });
+    expect(res.status).toBe(200);
+    const j = await json(res);
+    expect(j.outgoing.length).toBeLessThanOrEqual(2000);
+    expect(j.outgoing.startsWith(q)).toBe(true);
+    expect(j.contextTrimmed).toBe(true);
+    expect((await post('/api/admin/ai/preview', { text: 'y'.repeat(2001) })).status).toBe(400);
+    expect((await post('/api/admin/ai/send', { approved: true, outgoing: 'z'.repeat(2001), restore: {}, model: 'claude-haiku-5-5' })).status).toBe(400);
+  });
+
   it('is owner only', async () => {
     expect((await ctx.call('/api/admin/ai', { headers: asst })).status).toBe(403);
     expect((await post('/api/admin/ai/preview', { text: 'hi' }, asst)).status).toBe(403);
