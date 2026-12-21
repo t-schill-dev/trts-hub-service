@@ -1,4 +1,5 @@
 import type { OutreachCandidate } from '../contract';
+import { DEFAULT_AI_MODEL } from './aiStart';
 import type { SiteInfo } from '../config';
 
 // First-touch outreach drafts. Text only: nothing in this file sends an email.
@@ -69,7 +70,7 @@ export function claudeWriter(keys: Keys): OutreachWriter {
         method: 'POST',
         headers: { 'x-api-key': keys.anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({
-          model: 'claude-sonnet-5-5',
+          model: DEFAULT_AI_MODEL,
           max_tokens: 700,
           system:
             `You write one short first-touch email for ${site.ownerName}, ${site.ownerTitle} of ${site.brandName}, a solo eLearning designer known for trauma-responsive learning design. ` +

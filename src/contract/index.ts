@@ -2397,7 +2397,7 @@ export const refineDraftResponse = z.object({ body: z.string() });
 export type MailThreadsResponse = z.output<typeof mailThreadsResponse>;
 export type MailThreadResponse = z.output<typeof mailThreadResponse>;
 // ---- AI start page (migration 0115): the owner asks Claude, after approving exactly what is sent. ----
-export const AI_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5'] as const;
+export const AI_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'] as const;
 export const aiDraft = z.object({
   id,
   label: z.string(),
