@@ -285,6 +285,13 @@ function collect(part: Part | undefined, out: { plain: string[]; html: string[];
   for (const p of part.parts ?? []) collect(p, out);
 }
 
+/** The HTML part of a Gmail message (several parts are joined), or null when it is plain text only. Capped at 400 KB. */
+export function htmlOf(m: GmailMessage): string | null {
+  const out = { plain: [] as string[], html: [] as string[], files: 0 };
+  collect(m.payload, out);
+  return out.html.length ? out.html.join('\n').slice(0, 400_000) : null;
+}
+
 /** "Name <a@b.c>" or "a@b.c" into a name and an address. */
 export function parseAddress(value: string): { name: string; email: string } {
   const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(value);
