@@ -80,6 +80,8 @@ export interface OutgoingMail {
   cc?: string[];
   subject: string;
   body: string;
+  /** The same message as HTML (a signature with formatting). When set, the mail goes out as plain text plus HTML. */
+  html?: string;
   /** Reply in this Gmail conversation: threads the message and sets In-Reply-To and References. */
   threadId?: string;
   inReplyTo?: string;
@@ -131,10 +133,16 @@ export function buildRaw(m: OutgoingMail): string {
     ...(m.inReplyTo ? [`In-Reply-To: ${noBreaks(m.inReplyTo).trim()}`] : []),
     ...(m.references ? [`References: ${noBreaks(m.references).trim()}`] : []),
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
-    '',
   ];
+  const part = (type: string, text: string) =>
+    [`Content-Type: ${type}; charset="UTF-8"`, 'Content-Transfer-Encoding: base64', '', toB64(new TextEncoder().encode(text.replace(/\r?\n/g, '\r\n'))).replace(/(.{76})/g, '$1\r\n')].join('\r\n');
+  if (m.html) {
+    const boundary = `hub-${crypto.randomUUID()}`;
+    lines.push(`Content-Type: multipart/alternative; boundary="${boundary}"`, '');
+    const body = [`--${boundary}`, part('text/plain', m.body), `--${boundary}`, part('text/html', m.html), `--${boundary}--`, ''].join('\r\n');
+    return b64url(new TextEncoder().encode(`${lines.join('\r\n')}\r\n${body}`));
+  }
+  lines.push('Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '');
   const body = toB64(new TextEncoder().encode(m.body.replace(/\r?\n/g, '\r\n'))).replace(/(.{76})/g, '$1\r\n');
   return b64url(new TextEncoder().encode(`${lines.join('\r\n')}\r\n${body}`));
 }

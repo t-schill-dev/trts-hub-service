@@ -2279,6 +2279,8 @@ export const mailSendRequest = z.object({
   subject: z.string().trim().min(1).max(300).refine((v) => !/[\r\n]/.test(v), 'one line'),
   body: z.string().min(1).max(20_000),
   replyToThreadId: z.string().max(64).optional(),
+  /** Which signature to add under the message (migration 0117): a key from GET /email/signatures. Empty = none. */
+  signature: z.string().max(30).optional(),
 });
 export type MailSendRequest = z.input<typeof mailSendRequest>;
 export const mailSendResponse = z.object({ ok: z.literal(true), id: z.string(), threadId: z.string() });
@@ -2376,6 +2378,9 @@ export const saveMailTemplateRequest = z.object({
 });
 export type SaveMailTemplateRequest = z.input<typeof saveMailTemplateRequest>;
 export const saveMailTemplateResponse = z.object({ id });
+export const mailSignature = z.object({ key: z.string(), name: z.string(), html: z.string(), plain: z.string() });
+export type MailSignature = z.output<typeof mailSignature>;
+export const mailSignaturesResponse = z.object({ signatures: z.array(mailSignature) });
 // ---- Draft edits and AI help on a draft (migration 0116). Nothing here sends an email. ----
 export const updateDraftRequest = z.object({ subject: z.string().max(200).default(''), body: z.string().trim().min(1).max(8000) });
 export type UpdateDraftRequest = z.input<typeof updateDraftRequest>;
