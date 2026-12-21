@@ -95,7 +95,7 @@ I noticed [SPECIFIC THING: a program, a training they offer, a recent post]. [ON
 
 I'm Saige Schill, an instructional designer [in Tampa, only if [ORG] is in the Tampa area]. I build trauma-responsive, accessible eLearning, including for learners who use assistive technology or read below grade level.
 
-I'd like to hear how [ORG] handles [ONE SPECIFIC THING] today. Would you be open to a 30-minute call? You can book a time here: [BOOKING LINK], or just reply.
+I'd like to hear how [ORG] handles [ONE SPECIFIC THING] today. Would you be open to a 30-minute call? You can book a time here: https://cal.com/saige-schill/discovery-call?source=email, or just reply.
 
 If you'd rather not hear from me, just reply and I won't reach out again.
 
@@ -104,7 +104,7 @@ Saige Schill$b$, 10),
 ('First outreach, short version', '1 Lead idea', $s$Support for [ORG]'s [SPECIFIC COURSES / PROGRAM]$s$,
 $b$Hi [NAME],
 
-I noticed [ORG]'s [SPECIFIC COURSE LIBRARY / PROGRAM]. My name is Saige Schill, and I'm an instructional designer and eLearning developer. If you ever need a course added or updated, I can help. To talk it through, grab a time here: [BOOKING LINK].
+I noticed [ORG]'s [SPECIFIC COURSE LIBRARY / PROGRAM]. My name is Saige Schill, and I'm an instructional designer and eLearning developer. If you ever need a course added or updated, I can help. To talk it through, grab a time here: https://cal.com/saige-schill/discovery-call?source=email.
 
 If you'd rather not hear from me, just reply and I won't reach out again.
 
@@ -117,14 +117,14 @@ I noticed that [ORG or PROJECT and what training it offers]. If you ever want to
 
 My name is Saige Schill. I'm an instructional designer [in Tampa, only if [ORG] is in the Tampa area] who builds trauma-responsive, accessible eLearning for organizations like yours.
 
-If you'd like to talk about how I could support [ORG], you can book a time here: [BOOKING LINK]. If there's someone better to talk to, I'd be grateful for a pointer. If you'd rather not hear from me, just reply and I won't reach out again.
+If you'd like to talk about how I could support [ORG], you can book a time here: https://cal.com/saige-schill/discovery-call?source=email. If there's someone better to talk to, I'd be grateful for a pointer. If you'd rather not hear from me, just reply and I won't reach out again.
 
 Best,
 Saige Schill$b$, 30),
 ('Follow-up after a soft pitch', '2 Contacted', $s$Following up from [EVENT / SURVEY / POST]$s$,
 $b$Hi [NAME],
 
-I [filled out your training survey / met you at EVENT / commented on your post] last week and mentioned [WHAT YOU SAID OR NOTICED]. I wanted to reach out to you directly as well. Is [SPECIFIC TRAINING OR PROJECT THEY'RE PLANNING] something you'd want help with? If so, you can pick a time here: [BOOKING LINK], or just reply.
+I [filled out your training survey / met you at EVENT / commented on your post] last week and mentioned [WHAT YOU SAID OR NOTICED]. I wanted to reach out to you directly as well. Is [SPECIFIC TRAINING OR PROJECT THEY'RE PLANNING] something you'd want help with? If so, you can pick a time here: https://cal.com/saige-schill/discovery-call?source=email, or just reply.
 
 If you'd rather not hear from me, just reply and I won't reach out again.
 
@@ -137,7 +137,7 @@ I sent you a note on LinkedIn last week and wanted to follow up here, in case em
 
 One idea: [ONE NEW IDEA OR SAMPLE RELEVANT TO THEM, something you did not say in the LinkedIn message]. I'd also love to hear how your team handles [staff / volunteer / client] training today.
 
-Would a short call in the next couple of weeks work? You can grab a time here: [BOOKING LINK], or just reply.
+Would a short call in the next couple of weeks work? You can grab a time here: https://cal.com/saige-schill/discovery-call?source=email, or just reply.
 
 If you'd rather not hear from me, just reply and I won't reach out again.
 
@@ -146,7 +146,7 @@ Saige Schill$b$, 50),
 ('Cold follow-up, new angle', '2 Contacted', $s$One idea for [ORG]'s [PROGRAM / TRAINING]$s$,
 $b$Hi [NAME],
 
-I'm following up on [SPECIFIC THING FROM YOUR FIRST EMAIL] with one idea: [ONE NEW IDEA, for example how a choice point or content note could work in that training]. If it helps, I can sketch it out. You can grab a time here: [BOOKING LINK], or just reply.
+I'm following up on [SPECIFIC THING FROM YOUR FIRST EMAIL] with one idea: [ONE NEW IDEA, for example how a choice point or content note could work in that training]. If it helps, I can sketch it out. You can grab a time here: https://cal.com/saige-schill/discovery-call?source=email, or just reply.
 
 If you'd rather not hear from me, just reply and I won't reach out again.
 
@@ -165,7 +165,7 @@ I reached out [over the summer / a few months ago] and wanted to try once more, 
 
 [ONE SPECIFIC IDEA: e.g., "Many trauma-informed trainings ask learners to engage with hard scenarios before they feel safe. I help organizations add simple choice points and content notes so learners stay engaged without being overwhelmed."]
 
-If that's useful for [ORG], I'd be happy to share an example, or you can find a time to talk here: [BOOKING LINK]. If the timing isn't right, that's fine.
+If that's useful for [ORG], I'd be happy to share an example, or you can find a time to talk here: https://cal.com/saige-schill/discovery-call?source=email. If the timing isn't right, that's fine.
 
 If you'd rather not hear from me, just reply and I won't reach out again.
 
@@ -204,7 +204,7 @@ $b$Hi [NAME],
 
 I wanted to follow up on the intake form I sent on [DATE]: [INTAKE FORM LINK].
 
-No rush. It takes about 10 minutes, and you can skip anything you are not sure about. If it would help, you can pick a time here: [BOOKING LINK], and we can go through the questions together on a quick call.
+No rush. It takes about 10 minutes, and you can skip anything you are not sure about. If it would help, you can pick a time here: https://cal.com/saige-schill/discovery-call?source=email, and we can go through the questions together on a quick call.
 
 Warmly,
 Saige Schill$b$, 110),
@@ -221,7 +221,7 @@ $b$Hi [NAME],
 
 When we talked in [MONTH], you mentioned that [PROJECT / NEED] might become a priority around [TIMEFRAME]. I wanted to check back in, as promised.
 
-Is this back on the table for [ORG]? I'd be glad to [set up a short call to see where things stand / put together a simple outline of options]. If a call is the right next step, you can pick a time here: [BOOKING LINK].
+Is this back on the table for [ORG]? I'd be glad to [set up a short call to see where things stand / put together a simple outline of options]. If a call is the right next step, you can pick a time here: https://cal.com/saige-schill/discovery-call?source=email.
 
 If the timing still isn't right, just let me know when would be better, and I'll follow up then.
 
@@ -236,7 +236,7 @@ Saige Schill$b$, 140),
 ('Checking in on a proposal', '5 Proposal sent', $s$Checking in on the proposal$s$,
 $b$Hi [NAME],
 
-I wanted to check in on the proposal I sent [on DATE / last week]. Do you have any questions? If the full scope is more than you need right now, I can also offer a smaller first step, such as [A SMALLER OPTION: e.g., a strategy phase or one pilot module]. If it's easier to talk it through, you can pick a time here: [BOOKING LINK]. I'm still interested in working with your team.
+I wanted to check in on the proposal I sent [on DATE / last week]. Do you have any questions? If the full scope is more than you need right now, I can also offer a smaller first step, such as [A SMALLER OPTION: e.g., a strategy phase or one pilot module]. If it's easier to talk it through, you can pick a time here: https://cal.com/saige-schill/discovery-call?source=email. I'm still interested in working with your team.
 
 Warmly,
 Saige Schill$b$, 150),
