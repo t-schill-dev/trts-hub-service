@@ -2422,8 +2422,10 @@ export const aiStartResponse = z.object({
   drafts: z.array(aiDraft),
 });
 /** POST /admin/ai/preview: builds the text that would be sent, with names, emails and phone numbers masked. Sends nothing. */
+/** Hard cap on the text that goes to Claude in one request (question plus client summary). The owner's rule. */
+export const AI_MAX_CHARS = 2000;
 export const aiPreviewRequest = z.object({
-  text: z.string().trim().min(1).max(4000),
+  text: z.string().trim().min(1).max(AI_MAX_CHARS),
   organizationId: id.nullish().transform((v) => v ?? null),
 });
 export const aiRestoreMap = z.record(z.string().regex(/^\[(Name|Email|Phone|Organization) \d{1,3}\]$/), z.string().min(1).max(300));
@@ -2436,11 +2438,13 @@ export const aiPreviewResponse = z.object({
   restore: aiRestoreMap,
   masked: z.object({ names: z.number(), emails: z.number(), phones: z.number(), organizations: z.number() }),
   organizationName: z.string().nullable(),
+  /** True when the client summary was cut short to stay inside the character cap. */
+  contextTrimmed: z.boolean().default(false),
 });
 /** POST /admin/ai/send: only with approved true. Sends exactly `outgoing`, then saves Claude's answer as a draft. */
 export const aiSendRequest = z.object({
   approved: z.literal(true),
-  outgoing: z.string().trim().min(1).max(12000),
+  outgoing: z.string().trim().min(1).max(AI_MAX_CHARS),
   restore: aiRestoreMap,
   model: z.enum(AI_MODELS),
   organizationId: id.nullish().transform((v) => v ?? null),

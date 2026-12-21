@@ -50,8 +50,18 @@ admin.post(
       organization = r.organization.name;
     }
     // The owner's own question is masked too, so a pasted email or number never travels by accident.
-    const masked = maskText(buildOutgoing(b.text, block), { names, organization });
+    // Hard cap: question and summary together stay within AI_MAX_CHARS after masking. The summary is cut, never the question.
+    let budget = block ? block.length : 0;
+    let masked = maskText(buildOutgoing(b.text, block), { names, organization });
+    let trimmed = false;
+    while (masked.text.length > api.AI_MAX_CHARS && block && budget > 0) {
+      budget = Math.max(0, budget - Math.max(50, masked.text.length - api.AI_MAX_CHARS));
+      trimmed = true;
+      masked = maskText(buildOutgoing(b.text, budget > 0 ? block.slice(0, budget) : null), { names, organization });
+    }
+    if (masked.text.length > api.AI_MAX_CHARS) return c.json({ error: 'invalid_input', field: 'text' }, 400);
     return send(c, api.aiPreviewResponse, {
+      contextTrimmed: trimmed,
       system: AI_SYSTEM,
       outgoing: masked.text,
       restore: masked.restore,
