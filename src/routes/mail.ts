@@ -3,7 +3,8 @@ import { resolveGmail } from '../lib/gmailOauth';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { handle, nowIso, send, type Ctx } from '../lib/http';
-import { createLabel, deleteLabel, GmailHttpError, MAIL_ACTIONS, modifyThread, modifyThreadLabels, replyHeaders, sendMail, syncMail, UnsafeHeader } from '../lib/gmailSync';
+import { textToHtml } from '../lib/mailText';
+import { createLabel, deleteLabel, GmailHttpError, htmlOf, type GmailMessage, MAIL_ACTIONS, modifyThread, modifyThreadLabels, replyHeaders, sendMail, syncMail, UnsafeHeader } from '../lib/gmailSync';
 import { JobFailed } from '../lib/jobHealth';
 import * as api from '../contract';
 
@@ -20,6 +21,9 @@ admin.use('/email/rules', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/rules/*', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/sync', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/send', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/signatures', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/templates', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/templates/*', requireAdmin, requireAal2, requireOwner);
 
 const rpc = (c: Ctx, name: string, args: Record<string, unknown> = {}) =>
   c.get('deps').db.rpc<unknown>(name, { adminId: c.get('admin')!.id, ...args, now: nowIso(c) });
@@ -76,7 +80,7 @@ admin.post(
     if (!gmail) return c.json({ error: 'not_configured' }, 503);
     const body = api.mailSendRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'invalid_input' }, 400);
-    const { to, cc, subject, body: text, replyToThreadId } = body.data;
+    const { to, cc, subject, body: typed, replyToThreadId, signature } = body.data;
     const everyone = [...new Set([...to, ...cc])];
     let check: { blocked: string[]; sentLast24h: number };
     try {
@@ -91,8 +95,18 @@ admin.post(
     try {
       const mailbox = ((await rpc(c, 'mail_sync_state_get')) as { mailbox: string | null }).mailbox;
       if (!mailbox) return c.json({ ok: false, error: 'not_configured' }, 503);
+      // The chosen signature goes under the message: plain text for the text part, formatting for the HTML part.
+      let text = typed;
+      let html: string | undefined;
+      if (signature) {
+        const sigs = ((await rpc(c, 'admin_mail_signatures')) as { signatures: { key: string; html: string; plain: string }[] }).signatures;
+        const sig = sigs.find((x) => x.key === signature);
+        if (!sig) return c.json({ ok: false, error: 'invalid_input' }, 400);
+        text = `${typed.replace(/\s+$/, '')}\n\n-- \n${sig.plain}`;
+        html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2d3d">${textToHtml(typed)}</div><br>${sig.html}`;
+      }
       const thread = replyToThreadId ? await replyHeaders(gmail, replyToThreadId) : {};
-      const sent = await sendMail(gmail, { from: mailbox, to, cc, subject, body: text, threadId: replyToThreadId, ...thread });
+      const sent = await sendMail(gmail, { from: mailbox, to, cc, subject, body: text, html, threadId: replyToThreadId, ...thread });
       await syncMail(c.get('deps').db, gmail, c.get('deps').now()).catch(() => undefined);
       return c.json({ ok: true, id: sent.id, threadId: sent.threadId });
     } catch (e) {
@@ -100,6 +114,11 @@ admin.post(
       return c.json({ ok: false, error: e instanceof GmailHttpError && e.status === 403 ? 'gmail_scope_missing' : 'gmail_refused' }, 502);
     }
   }),
+);
+
+admin.get(
+  '/email/signatures',
+  handle(async (c) => send(c, api.mailSignaturesResponse, await rpc(c, 'admin_mail_signatures'))),
 );
 
 admin.post(
@@ -249,6 +268,62 @@ admin.delete(
     const id = c.req.param('id') ?? '';
     if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: 'not_found' }, 404);
     await rpc(c, 'admin_mail_rule_delete', { id });
+    return c.json({ ok: true });
+  }),
+);
+
+// ---------------------------------------------------------------- HTML of a conversation (read live, never stored)
+admin.get(
+  '/email/threads/:id/html',
+  handle(async (c) => {
+    const gmail = resolveGmail(c.env);
+    if (!gmail) return c.json({ error: 'not_configured' }, 503);
+    const threadId = (c.req.param('id') ?? '').slice(0, 64);
+    await rpc(c, 'admin_mail_thread', { threadId });
+    let messages: GmailMessage[];
+    try {
+      const res = await gmail.fetch(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}?format=full`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new GmailHttpError(res.status);
+      messages = ((await res.json()) as { messages?: GmailMessage[] }).messages ?? [];
+    } catch {
+      return c.json({ ok: false, error: 'gmail_refused' }, 502);
+    }
+    c.header('Cache-Control', 'no-store');
+    return send(c, api.mailThreadHtmlResponse, { messages: messages.map((m) => ({ id: m.id, html: htmlOf(m) })) });
+  }),
+);
+
+// ---------------------------------------------------------------- templates (kept in the hub: Gmail has no templates API)
+admin.get(
+  '/email/templates',
+  handle(async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return send(c, api.mailTemplatesResponse, await rpc(c, 'admin_mail_templates'));
+  }),
+);
+admin.post(
+  '/email/templates',
+  handle(async (c) => {
+    const body = api.saveMailTemplateRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_input' }, 400);
+    return send(c, api.saveMailTemplateResponse, await rpc(c, 'admin_mail_template_save', body.data), 201);
+  }),
+);
+admin.put(
+  '/email/templates/:id',
+  handle(async (c) => {
+    const body = api.saveMailTemplateRequest.safeParse(await c.req.json().catch(() => null));
+    const templateId = c.req.param('id') ?? '';
+    if (!body.success || !/^[0-9a-f-]{36}$/i.test(templateId)) return c.json({ error: 'invalid_input' }, 400);
+    return send(c, api.saveMailTemplateResponse, await rpc(c, 'admin_mail_template_save', { ...body.data, templateId }));
+  }),
+);
+admin.delete(
+  '/email/templates/:id',
+  handle(async (c) => {
+    const templateId = c.req.param('id') ?? '';
+    if (!/^[0-9a-f-]{36}$/i.test(templateId)) return c.json({ error: 'not_found' }, 404);
+    await rpc(c, 'admin_mail_template_delete', { templateId });
     return c.json({ ok: true });
   }),
 );

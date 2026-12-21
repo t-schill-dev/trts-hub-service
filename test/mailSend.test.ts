@@ -90,6 +90,24 @@ describe('POST /email/send', () => {
     expect((await post({ to: ['a@x.test'], subject: 'Hi', body: 'x' }, asAssistant)).status).toBe(403);
     expect((await ctx.post('/api/admin/email/send', { to: ['a@x.test'], subject: 'Hi', body: 'x' })).status).toBe(401);
   });
+  it('adds the chosen signature as plain text and HTML, and refuses an unknown one', async () => {
+    expect((await post({ to: ['jordan@camp.example'], subject: 'Hi', body: 'Hello <b>there</b>\n\nSee https://x.test/a.', signature: 'general' })).status).toBe(200);
+    const raw = decodeRaw(sends[0]!.raw);
+    expect(raw).toContain('multipart/alternative');
+    const parts = [...raw.matchAll(/Content-Type: (text\/\w+); charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n([^-]+)/g)].map((m) => [m[1], Buffer.from(m[2]!.replace(/\s/g, ''), 'base64').toString('utf8').replace(/\r\n/g, '\n')]);
+    expect(parts[0]![1]).toContain('-- \nSaige Schill\nInstructional Designer');
+    expect(parts[1]![1]).toContain('&lt;b&gt;there&lt;/b&gt;');
+    expect(parts[1]![1]).toContain('<a href="https://x.test/a">');
+    expect(parts[1]![1]).toContain('TRAUMA RESPONSIVE TRAINING SOLUTIONS LLC');
+    expect((await post({ to: ['jordan@camp.example'], subject: 'Hi', body: 'Hello', signature: 'nope' })).status).toBe(400);
+    expect(sends).toHaveLength(1);
+  });
+  it('lists the three signatures, owner only', async () => {
+    const r = await ctx.call('/api/admin/email/signatures', { headers: asOwner });
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as { signatures: { key: string }[] }).signatures.map((x) => x.key)).toEqual(['general', 'friendly', 'trauma']);
+    expect((await ctx.call('/api/admin/email/signatures', { headers: asAssistant })).status).toBe(403);
+  });
   it('a reply goes into the same conversation with In-Reply-To and References', async () => {
     expect((await post({ to: ['jordan@camp.example'], subject: 'Re: Hello', body: 'Thanks', replyToThreadId: 't1' })).status).toBe(200);
     expect(sends[0]!.threadId).toBe('t1');
