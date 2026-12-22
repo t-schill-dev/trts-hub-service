@@ -2,16 +2,18 @@
 // Nothing in this file talks to the database or sends anything but the one Messages API call the owner approved.
 
 export const AI_MODEL_LIST = [
-  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', note: 'Default. About a cent for a short summary.' },
-  { id: 'claude-opus-5-5', name: 'Opus 5.5', note: 'Slower and about twice the price. For harder questions.' },
+  { id: 'claude-haiku-5-5', name: 'Haiku 5.5', note: 'Default, the cheapest. A fraction of a cent for a short summary.' },
+  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', note: 'Better writing and reasoning. About twenty times the price of Haiku.' },
+  { id: 'claude-opus-5-5', name: 'Opus 5.5', note: 'The most careful and the slowest. For hard questions.' },
 ] as const;
 export type AiModel = (typeof AI_MODEL_LIST)[number]['id'];
-export const DEFAULT_AI_MODEL: AiModel = 'claude-sonnet-5-5';
+export const DEFAULT_AI_MODEL: AiModel = 'claude-haiku-5-5';
 /** Cap on what Claude may write back, per call. */
 export const AI_MAX_TOKENS = 1500;
 
-// US dollars per million tokens (standard rates). An estimate: the Anthropic Console is the bill.
+// US dollars per million tokens (standard rates, Haiku for prompts up to 100,000 tokens). An estimate: the Anthropic Console is the bill.
 const RATES: Record<AiModel, { input: number; output: number }> = {
+  'claude-haiku-5-5': { input: 0.1, output: 0.5 },
   'claude-sonnet-5-5': { input: 2, output: 10 },
   'claude-opus-5-5': { input: 4, output: 20 },
 };

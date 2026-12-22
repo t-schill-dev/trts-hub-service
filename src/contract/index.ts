@@ -2279,6 +2279,8 @@ export const mailSendRequest = z.object({
   subject: z.string().trim().min(1).max(300).refine((v) => !/[\r\n]/.test(v), 'one line'),
   body: z.string().min(1).max(20_000),
   replyToThreadId: z.string().max(64).optional(),
+  /** Which signature to add under the message (migration 0117): a key from GET /email/signatures. Empty = none. */
+  signature: z.string().max(30).optional(),
 });
 export type MailSendRequest = z.input<typeof mailSendRequest>;
 export const mailSendResponse = z.object({ ok: z.literal(true), id: z.string(), threadId: z.string() });
@@ -2361,10 +2363,41 @@ export type MailLeadDecideRequest = z.input<typeof mailLeadDecideRequest>;
 // How many conversations in the inbox are unread (for the number beside Email in the menu).
 export const mailUnreadResponse = z.object({ unread: z.number(), leads: z.number().default(0) });
 export type MailUnreadResponse = z.output<typeof mailUnreadResponse>;
+/** GET /admin/email/threads/:id/html: the HTML of each message, read live from Gmail (never stored). null = plain text only. */
+export const mailThreadHtmlResponse = z.object({ messages: z.array(z.object({ id: z.string(), html: z.string().nullable() })) });
+export type MailThreadHtmlResponse = z.output<typeof mailThreadHtmlResponse>;
+// ---- Mail templates (migration 0116): reusable emails for the Templates tab. Owner only. ----
+export const mailTemplate = z.object({ id, name: z.string(), category: z.string(), subject: z.string(), body: z.string() });
+export type MailTemplate = z.output<typeof mailTemplate>;
+export const mailTemplatesResponse = z.object({ templates: z.array(mailTemplate) });
+export const saveMailTemplateRequest = z.object({
+  name: z.string().trim().min(1).max(120),
+  category: z.string().trim().max(60).default('Other'),
+  subject: z.string().trim().max(300).default(''),
+  body: z.string().min(1).max(8000),
+});
+export type SaveMailTemplateRequest = z.input<typeof saveMailTemplateRequest>;
+export const saveMailTemplateResponse = z.object({ id });
+export const mailSignature = z.object({ key: z.string(), name: z.string(), html: z.string(), plain: z.string() });
+export type MailSignature = z.output<typeof mailSignature>;
+export const mailSignaturesResponse = z.object({ signatures: z.array(mailSignature) });
+// ---- Draft edits and AI help on a draft (migration 0116). Nothing here sends an email. ----
+export const updateDraftRequest = z.object({ subject: z.string().max(200).default(''), body: z.string().trim().min(1).max(8000) });
+export type UpdateDraftRequest = z.input<typeof updateDraftRequest>;
+export const DRAFT_REFINE_ACTIONS = ['shorten', 'warmer', 'formal', 'simpler', 'clearer', 'custom'] as const;
+export const refineDraftRequest = z.object({
+  action: z.enum(DRAFT_REFINE_ACTIONS),
+  /** Only for "custom": what the owner wants changed. */
+  instruction: z.string().trim().max(500).optional(),
+  /** The text as it is now in the editor (it may hold edits that are not saved yet). */
+  body: z.string().trim().min(1).max(8000),
+});
+export type RefineDraftRequest = z.input<typeof refineDraftRequest>;
+export const refineDraftResponse = z.object({ body: z.string() });
 export type MailThreadsResponse = z.output<typeof mailThreadsResponse>;
 export type MailThreadResponse = z.output<typeof mailThreadResponse>;
 // ---- AI start page (migration 0115): the owner asks Claude, after approving exactly what is sent. ----
-export const AI_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5'] as const;
+export const AI_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'] as const;
 export const aiDraft = z.object({
   id,
   label: z.string(),
@@ -2389,8 +2422,10 @@ export const aiStartResponse = z.object({
   drafts: z.array(aiDraft),
 });
 /** POST /admin/ai/preview: builds the text that would be sent, with names, emails and phone numbers masked. Sends nothing. */
+/** Hard cap on the text that goes to Claude in one request (question plus client summary). The owner's rule. */
+export const AI_MAX_CHARS = 2000;
 export const aiPreviewRequest = z.object({
-  text: z.string().trim().min(1).max(4000),
+  text: z.string().trim().min(1).max(AI_MAX_CHARS),
   organizationId: id.nullish().transform((v) => v ?? null),
 });
 export const aiRestoreMap = z.record(z.string().regex(/^\[(Name|Email|Phone|Organization) \d{1,3}\]$/), z.string().min(1).max(300));
@@ -2403,11 +2438,13 @@ export const aiPreviewResponse = z.object({
   restore: aiRestoreMap,
   masked: z.object({ names: z.number(), emails: z.number(), phones: z.number(), organizations: z.number() }),
   organizationName: z.string().nullable(),
+  /** True when the client summary was cut short to stay inside the character cap. */
+  contextTrimmed: z.boolean().default(false),
 });
 /** POST /admin/ai/send: only with approved true. Sends exactly `outgoing`, then saves Claude's answer as a draft. */
 export const aiSendRequest = z.object({
   approved: z.literal(true),
-  outgoing: z.string().trim().min(1).max(12000),
+  outgoing: z.string().trim().min(1).max(AI_MAX_CHARS),
   restore: aiRestoreMap,
   model: z.enum(AI_MODELS),
   organizationId: id.nullish().transform((v) => v ?? null),

@@ -57,10 +57,30 @@ describe('masking', () => {
   it('estimates cost from tokens', () => {
     expect(estimateCostUsd('claude-sonnet-5-5', 3000, 500)).toBeCloseTo(0.011, 5);
     expect(estimateCostUsd('claude-opus-5-5', 3000, 500)).toBeCloseTo(0.022, 5);
+    expect(estimateCostUsd('claude-haiku-5-5', 3000, 500)).toBeCloseTo(0.00055, 6);
   });
 });
 
 describe('AI start page API', () => {
+  it('offers three models and defaults to the cheapest (Haiku)', async () => {
+    const j = (await (await ctx.call('/api/admin/ai', { headers: { Cookie: `trts_session=tok:user-${owner}:aal2` } })).json()) as { models: { id: string }[]; defaultModel: string };
+    expect(j.models.map((m) => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
+    expect(j.defaultModel).toBe('claude-haiku-5-5');
+  });
+
+  it('keeps question and client summary within 2000 characters, cutting the summary', async () => {
+    const org = await lead();
+    const q = 'x'.repeat(1990);
+    const res = await post('/api/admin/ai/preview', { text: q, organizationId: org });
+    expect(res.status).toBe(200);
+    const j = await json(res);
+    expect(j.outgoing.length).toBeLessThanOrEqual(2000);
+    expect(j.outgoing.startsWith(q)).toBe(true);
+    expect(j.contextTrimmed).toBe(true);
+    expect((await post('/api/admin/ai/preview', { text: 'y'.repeat(2001) })).status).toBe(400);
+    expect((await post('/api/admin/ai/send', { approved: true, outgoing: 'z'.repeat(2001), restore: {}, model: 'claude-haiku-5-5' })).status).toBe(400);
+  });
+
   it('is owner only', async () => {
     expect((await ctx.call('/api/admin/ai', { headers: asst })).status).toBe(403);
     expect((await post('/api/admin/ai/preview', { text: 'hi' }, asst)).status).toBe(403);
