@@ -255,3 +255,21 @@ describe('unread alert email', () => {
     expect(await runTeamAlerts({ ...ctx.deps, mailer: null, now: () => minutesAfter(60) })).toBe(0);
   });
 });
+
+describe('mute', () => {
+  const CH = '33333333-3333-4333-8333-333333333333';
+  const PR = '44444444-4444-4444-8444-444444444444';
+  const mutes = async (who: string) => (await (await ctx.call('/api/admin/team/mutes', { headers: asStaff(who) })).json()) as any;
+  const setMute = (who: string, b: object) => ctx.call('/api/admin/team/mutes', { method: 'PUT', headers: { ...asStaff(who), ...json }, body: JSON.stringify(b) });
+
+  it('keeps mutes per person, and unmute takes them off', async () => {
+    expect(await mutes(OWNER)).toEqual({ channels: [], projects: [] });
+    expect((await setMute(OWNER, { kind: 'channel', targetId: CH, muted: true })).status).toBe(200);
+    expect((await setMute(OWNER, { kind: 'project', targetId: PR, muted: true })).status).toBe(200);
+    expect(await mutes(OWNER)).toEqual({ channels: [CH], projects: [PR] });
+    expect(await mutes(ASSISTANT)).toEqual({ channels: [], projects: [] });
+    await setMute(OWNER, { kind: 'channel', targetId: CH, muted: false });
+    expect((await mutes(OWNER)).channels).toEqual([]);
+    expect((await setMute(OWNER, { kind: 'other', targetId: CH, muted: true })).status).toBe(400);
+  });
+});
