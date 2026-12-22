@@ -9,6 +9,7 @@ import type { VerifyToken } from './lib/tokens';
 import type { Db } from './lib/db';
 import type { Mailer } from './lib/mailer';
 import { requireJsonForWrites, requireSession, securityHeaders } from './middleware';
+import { legacyPathFor } from './routeAliases';
 import { authRoutes } from './routes/auth';
 import { meRoutes } from './routes/me';
 import { clientStepsRoutes } from './routes/clientSteps';
@@ -93,6 +94,16 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   app.use('*', async (c, next) => {
     c.set('deps', getDeps(c.env));
     await next();
+  });
+  // Renamed routes: a new path is served by the handler registered under its old path (routeAliases.ts).
+  app.use('/api/*', async (c, next) => {
+    const legacy = legacyPathFor(c.req.method, c.req.path);
+    if (!legacy) return next();
+    const url = new URL(c.req.url);
+    url.pathname = legacy;
+    // Hono throws when there is no execution context (tests); pass it on only when the runtime has one.
+    const execCtx = (() => { try { return c.executionCtx; } catch { return undefined; } })();
+    return app.fetch(new Request(url, c.req.raw), c.env, execCtx);
   });
   app.use('/api/*', requireJsonForWrites);
   // Each address serves only its own side (owner decision, 5 December 2026): on the hub address the client
