@@ -1565,6 +1565,23 @@ export const addInvoiceRequest = z.object(invoiceFields);
 export const updateInvoiceRequest = z.object(invoiceFields);
 /** POST /admin/invoices/:id/status (owner only). */
 export const setInvoiceStatusRequest = z.object({ status: z.enum(['sent', 'paid']) });
+/** A Books deposit that probably paid a sent invoice. Staff only; the owner confirms or dismisses it. */
+export const paymentSuggestion = z.object({
+  id: z.string(),
+  invoiceId: z.string(),
+  txnDate: isoDate,
+  amountCents: z.number().int(),
+  payee: z.string().nullable(),
+  description: z.string().nullable(),
+  strength: z.enum(['strong', 'possible']),
+  reasons: z.array(z.string()),
+});
+export type PaymentSuggestion = z.output<typeof paymentSuggestion>;
+export const paymentSuggestionsResponse = z.object({ suggestions: z.array(paymentSuggestion) });
+/** POST /admin/payment-suggestions/:id (owner only). Confirm marks the invoice paid on the deposit date. */
+export const decidePaymentSuggestionRequest = z.object({ decision: z.enum(['confirm', 'dismiss']) });
+/** POST /admin/invoices/check-payments (owner only). books_not_set_up when Books is not connected here. */
+export const checkPaymentsResponse = z.object({ checked: z.number().int(), suggested: z.number().int() });
 
 // ------------------------------------------------------------------- requirements (Phase 6b)
 export const requirementStatus = z.enum(['new', 'small', 'in_scope', 'change_request', 'done']);

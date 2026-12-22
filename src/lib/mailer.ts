@@ -184,6 +184,7 @@ export const JOB_NAMES: Record<string, string> = {
   automations: 'Automations',
   daily_brief: 'Daily brief',
   weekly_drafts: 'Weekly update drafts',
+  payment_match: 'Payment matching',
   keep_awake: 'Keep-awake',
 };
 

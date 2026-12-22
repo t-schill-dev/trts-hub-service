@@ -15,6 +15,7 @@ import { runAutomations } from './lib/automations';
 import { runDailyBrief } from './lib/dailyBrief';
 import { runWeeklyDrafts } from './lib/weeklyDrafts';
 import { runFileExpiry } from './lib/fileExpiry';
+import { booksGetFromEnv, runPaymentMatch } from './lib/paymentMatch';
 import { runMailSync } from './lib/gmailSync';
 import { ResendMailer } from './lib/mailer';
 import { keepAwakeOutcome } from './lib/keepAwake';
@@ -78,6 +79,8 @@ export default {
         { key: 'daily_brief', run: () => runDailyBrief(deps) },
         // Fridays from 12:00 US Eastern: staff-only weekly update drafts. Nothing is sent.
         { key: 'weekly_drafts', run: () => runWeeklyDrafts(deps) },
+        // Once an hour: compare unpaid invoices with money that arrived in Books. Suggestions only; idle without Books.
+        { key: 'payment_match', run: async () => (deps.now().getUTCMinutes() < 5 ? runPaymentMatch(deps, booksGetFromEnv(env)) : JOB_IDLE) },
         // Once a day: one small request so the Free Supabase project is not paused.
         {
           key: 'keep_awake',
