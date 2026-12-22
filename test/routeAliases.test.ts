@@ -14,11 +14,28 @@ describe('renamed routes', () => {
     expect(legacyPathFor('GET', '/api/admin/unknown')).toBeNull();
   });
 
-  it('keeps the held organization reads out of the table (shared paths with two handlers)', () => {
-    const gets = ROUTE_ALIASES.filter(([m]) => m === 'GET').map(([, to]) => to);
-    expect(gets).not.toContain('/api/admin/organizations');
-    expect(gets).not.toContain('/api/admin/organizations/:id');
-    expect(ROUTE_ALIASES.some(([m, to]) => m === 'POST' && to === '/api/admin/organizations')).toBe(false);
+  it('gives the Contact and Project read models their own paths', () => {
+    expect(legacyPathFor('GET', '/api/admin/organizations')).toBe('/api/admin/crm/contacts');
+    expect(legacyPathFor('GET', '/api/admin/organizations/org-1')).toBe('/api/admin/crm/contacts/org-1');
+    expect(legacyPathFor('GET', '/api/admin/organizations/org-1/project')).toBe('/api/admin/clients/org-1');
+    expect(legacyPathFor('GET', '/api/admin/projects')).toBe('/api/admin/clients');
+  });
+
+  it('keeps a literal path ahead of the :id route it could match', () => {
+    expect(legacyPathFor('GET', '/api/admin/organizations/imports')).toBe('/api/admin/crm/imports');
+    expect(legacyPathFor('POST', '/api/admin/organizations/imports')).toBe('/api/admin/crm/imports');
+  });
+
+  it('gives the two people and notes writes their own paths', () => {
+    expect(legacyPathFor('POST', '/api/admin/organizations/org-1/people')).toBe('/api/admin/crm/contacts/org-1/people');
+    expect(legacyPathFor('POST', '/api/admin/organizations/org-1/project/people')).toBe('/api/admin/clients/org-1/people');
+    expect(legacyPathFor('POST', '/api/admin/organizations/org-1/notes')).toBe('/api/admin/crm/contacts/org-1/notes');
+    expect(legacyPathFor('POST', '/api/admin/organizations/org-1/project/notes')).toBe('/api/admin/clients/org-1/notes');
+  });
+
+  it('has no two new paths for one method and handler pair', () => {
+    const keys = ROUTE_ALIASES.map(([m, to]) => `${m} ${to}`);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it('serves every new path exactly as its old path (same status, unauthenticated)', async () => {

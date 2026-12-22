@@ -53,14 +53,32 @@ export const ROUTE_ALIASES: ReadonlyArray<readonly [string, string, string]> = [
   ["GET", "/api/admin/organizations/:id/downloads", "/api/admin/clients/:id/downloads"],
   ["POST", "/api/admin/organizations/:id/files/upload", "/api/admin/clients/:id/files/upload"],
   ["GET", "/api/admin/organizations/:id/intake-answers", "/api/admin/clients/:id/intake-answers"],
+  // Read and write models that used to share one path. Each now has its own name, matching the screen
+  // that uses it: the Contact tab (organizations/:id), the Project tab (organizations/:id/project), and the
+  // client list and create-client wizard (projects).
+  ["GET", "/api/admin/projects", "/api/admin/clients"],
+  ["POST", "/api/admin/projects", "/api/admin/clients"],
+  ["GET", "/api/admin/organizations/:id/project", "/api/admin/clients/:id"],
+  ["POST", "/api/admin/organizations/:id/project/people", "/api/admin/clients/:id/people"],
+  ["POST", "/api/admin/organizations/:id/project/notes", "/api/admin/clients/:id/notes"],
+  ["GET", "/api/admin/organizations", "/api/admin/crm/contacts"],
+  ["GET", "/api/admin/organizations/:id", "/api/admin/crm/contacts/:id"],
+  ["POST", "/api/admin/organizations", "/api/admin/crm/leads"],
+  ["POST", "/api/admin/organizations/:id/people", "/api/admin/crm/contacts/:id/people"],
+  ["POST", "/api/admin/organizations/:id/notes", "/api/admin/crm/contacts/:id/notes"],
 ];
 
 const pattern = (p: string) =>
   new RegExp("^" + p.split("/").map((s) => (s.startsWith(":") ? "([^/]+)" : s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("/") + "$");
 
+// Literal paths first, so /organizations/imports is not taken for /organizations/:id.
+const BY_SPECIFICITY = [...ROUTE_ALIASES].sort(
+  (a, b) => (a[1].split(':').length - b[1].split(':').length),
+);
+
 /** The old path for a request to a new path, or null when the request is not a renamed route. */
 export function legacyPathFor(method: string, path: string): string | null {
-  for (const [m, to, from] of ROUTE_ALIASES) {
+  for (const [m, to, from] of BY_SPECIFICITY) {
     if (m !== method) continue;
     const hit = pattern(to).exec(path);
     if (!hit) continue;
