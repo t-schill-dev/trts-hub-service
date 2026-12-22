@@ -94,6 +94,26 @@ describe('payment suggestions, end to end', () => {
     expect((await pg.query<{ status: string }>(`select status from portal.invoices where id = $1`, [invoiceId])).rows[0]!.status).toBe('sent');
   });
 
+  it('the assistant can confirm a match but not dismiss one, and cannot run the check', async () => {
+    const ASSISTANT_ID = '00000000-0000-4000-8000-000000000002';
+    await pg.query(`insert into portal.admins (id, email, role) values ($1, 'assistant@trts.example', 'assistant')`, [ASSISTANT_ID]);
+    ctx.directory.admins.push({ id: ASSISTANT_ID, authUserId: 'user-assistant@trts.example', email: 'assistant@trts.example', role: 'assistant' });
+    ctx.auth.verifiedFactors.set('user-assistant@trts.example', 'f2');
+    const asst = { Cookie: 'trts_session=tok:user-assistant@trts.example:aal2', 'Content-Type': 'application/json' };
+    await post('/api/admin/invoices/check-payments');
+    const list = (await (await ctx.call('/api/admin/payment-suggestions', { headers: asst })).json()) as any;
+    expect(list.suggestions).toHaveLength(1);
+    const id = list.suggestions[0].id;
+    const call = (decision: string) => ctx.call(`/api/admin/payment-suggestions/${id}`, { method: 'POST', headers: asst, body: JSON.stringify({ decision }) });
+    expect((await call('dismiss')).status).toBe(403);
+    expect((await ctx.call('/api/admin/invoices/check-payments', { method: 'POST', headers: asst, body: '{}' })).status).toBe(403);
+    const ok = await call('confirm');
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ status: 'paid' });
+    const by = (await pg.query<{ decided_by_admin: string }>(`select decided_by_admin from portal.invoice_payment_suggestions where status = 'confirmed'`)).rows[0]!;
+    expect(by.decided_by_admin).toBe(ASSISTANT_ID);
+  });
+
   it('needs the owner and a sign-in', async () => {
     expect((await ctx.call('/api/admin/payment-suggestions')).status).toBe(401);
     const r = await ctx.call('/api/admin/invoices/check-payments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
