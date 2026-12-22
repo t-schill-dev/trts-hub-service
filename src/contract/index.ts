@@ -452,6 +452,11 @@ export const inviteLeadRequest = createClientRequest;
 
 export const okResponse = ok;
 
+/** GET /admin/team/mutes: the channels and projects I muted (migration 0118). */
+export const mutesResponse = z.object({ channels: z.array(z.string().uuid()), projects: z.array(z.string().uuid()) });
+/** PUT /admin/team/mutes: mute or unmute one channel or project, for me only. */
+export const setMuteRequest = z.object({ kind: z.enum(['channel', 'project']), targetId: z.string().uuid(), muted: z.boolean() });
+
 /** Comments on a step (optional per step). Replies to the client and the owner read the same list. */
 export const stepComment = z.object({
   id: z.string(),

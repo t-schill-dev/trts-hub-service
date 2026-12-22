@@ -21,6 +21,23 @@ teamRoutes.get(
   }),
 );
 
+teamRoutes.get(
+  '/mutes',
+  handle(async (c) => {
+    const r = await c.get('deps').db.rpc('admin_mutes', { adminId: adminId(c) });
+    return send(c, api.mutesResponse, r);
+  }),
+);
+
+teamRoutes.put(
+  '/mutes',
+  handle(async (c) => {
+    const b = await body(c, api.setMuteRequest);
+    await c.get('deps').db.rpc('admin_set_mute', { adminId: adminId(c), ...b });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
 // ?organizationId=... for a record's comments, ?channelId=... for a channel; neither = General.
 teamRoutes.get(
   '/messages',
