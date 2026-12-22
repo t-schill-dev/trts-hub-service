@@ -41,10 +41,12 @@ admin.get(
 );
 admin.post(
   '/payment-suggestions/:id',
-  requireOwner,
-  handle(async (c) =>
-    send(c, api.invoiceRecord, await rpc(c, 'admin_decide_payment_suggestion', { suggestionId: pathId(c), ...(await body(c, api.decidePaymentSuggestionRequest)) })),
-  ),
+  // Staff doing the accounting may confirm a match; only the owner says "Not a match".
+  handle(async (c) => {
+    const decision = await body(c, api.decidePaymentSuggestionRequest);
+    if (decision.decision === 'dismiss' && (c.get('admin')?.role ?? 'owner') !== 'owner') return c.json({ error: 'forbidden' }, 403);
+    return send(c, api.invoiceRecord, await rpc(c, 'admin_decide_payment_suggestion', { suggestionId: pathId(c), ...decision }));
+  }),
 );
 // Check now instead of waiting for the hourly check.
 admin.post(
