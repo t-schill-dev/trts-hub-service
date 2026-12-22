@@ -11,7 +11,26 @@ import { invite, type InviteTarget } from './adminConsole';
 // again inside the database function (CRM plan 3.4).
 
 export const crmRoutes = new Hono<AppEnv>();
-crmRoutes.use('*', requireAdmin, requireAal2);
+// Every CRM path is guarded by its own prefix: the router is mounted at /api/admin, so a catch-all here
+// would also guard the rest of the admin API.
+crmRoutes.use('/organizations', requireAdmin, requireAal2);
+crmRoutes.use('/organizations/*', requireAdmin, requireAal2);
+crmRoutes.use('/pipeline', requireAdmin, requireAal2);
+crmRoutes.use('/pipeline/*', requireAdmin, requireAal2);
+crmRoutes.use('/funnel', requireAdmin, requireAal2);
+crmRoutes.use('/funnel/*', requireAdmin, requireAal2);
+crmRoutes.use('/revenue', requireAdmin, requireAal2);
+crmRoutes.use('/revenue/*', requireAdmin, requireAal2);
+crmRoutes.use('/quiet-leads', requireAdmin, requireAal2);
+crmRoutes.use('/quiet-leads/*', requireAdmin, requireAal2);
+crmRoutes.use('/tasks', requireAdmin, requireAal2);
+crmRoutes.use('/tasks/*', requireAdmin, requireAal2);
+crmRoutes.use('/today', requireAdmin, requireAal2);
+crmRoutes.use('/today/*', requireAdmin, requireAal2);
+crmRoutes.use('/deals', requireAdmin, requireAal2);
+crmRoutes.use('/deals/*', requireAdmin, requireAal2);
+crmRoutes.use('/links', requireAdmin, requireAal2);
+crmRoutes.use('/links/*', requireAdmin, requireAal2);
 
 const adminId = (c: Ctx) => c.get('admin')!.id;
 
@@ -31,7 +50,7 @@ const withStage = <T extends { organizationId: string; lifecycle: string }>(rows
   rows.map((r) => ({ ...r, portalStage: r.lifecycle === 'lead' ? null : stages.get(r.organizationId) ?? null }));
 
 crmRoutes.get(
-  '/board',
+  '/pipeline/board',
   handle(async (c) => {
     const [cards, stages] = await Promise.all([
       c.get('deps').db.rpc<{ organizationId: string; lifecycle: string }[]>('crm_board', {}),
@@ -42,7 +61,7 @@ crmRoutes.get(
 );
 
 crmRoutes.get(
-  '/contacts',
+  '/organizations',
   handle(async (c) => {
     const [contacts, stages] = await Promise.all([
       c.get('deps').db.rpc<{ organizationId: string; lifecycle: string }[]>('crm_list_contacts', {}),
@@ -53,7 +72,11 @@ crmRoutes.get(
 );
 
 crmRoutes.get(
-  '/contacts/:id',
+  '/organizations/imports',
+  handle(async (c) => send(c, api.importBatchesResponse, await c.get('deps').db.rpc('crm_list_imports', { now: nowIso(c) }))),
+);
+crmRoutes.get(
+  '/organizations/:id',
   handle(async (c) => {
     const record = await c.get('deps').db.rpc('crm_get_contact', { organizationId: pathId(c) });
     if (!record) return c.json({ error: 'not_found' }, 404);
@@ -62,7 +85,7 @@ crmRoutes.get(
 );
 
 crmRoutes.post(
-  '/leads',
+  '/organizations',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.createLeadRequest);
@@ -73,7 +96,7 @@ crmRoutes.post(
 
 // Contacts import (0061): check (dry run), import, list, undo. Owner only, except the list.
 crmRoutes.post(
-  '/imports',
+  '/organizations/imports',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.importContactsRequest);
@@ -81,12 +104,8 @@ crmRoutes.post(
     return send(c, api.importContactsResponse, result, b.dryRun ? 200 : 201);
   }),
 );
-crmRoutes.get(
-  '/imports',
-  handle(async (c) => send(c, api.importBatchesResponse, await c.get('deps').db.rpc('crm_list_imports', { now: nowIso(c) }))),
-);
 crmRoutes.post(
-  '/imports/:id/undo',
+  '/organizations/imports/:id/undo',
   requireOwner,
   handle(async (c) =>
     send(c, api.undoImportResponse, await c.get('deps').db.rpc('crm_undo_import', { adminId: adminId(c), batchId: pathId(c), now: nowIso(c) }))),
@@ -94,7 +113,7 @@ crmRoutes.post(
 
 // Pipeline intake and limits (0062): settings, add contacts to the board, quiet leads, batch stage move.
 crmRoutes.get(
-  '/pipeline-settings',
+  '/pipeline/settings',
   handle(async (c) => send(c, api.pipelineSettingsResponse, await c.get('deps').db.rpc('crm_pipeline_settings', {}))),
 );
 crmRoutes.post(
@@ -120,11 +139,11 @@ crmRoutes.post(
 
 // Today's few (0065): up to 5 suggestions a day, added only by the owner's click.
 crmRoutes.get(
-  '/todays-few',
+  '/today/picks',
   handle(async (c) => send(c, api.todaysFewResponse, await c.get('deps').db.rpc('crm_todays_few', { now: nowIso(c) }))),
 );
 crmRoutes.post(
-  '/todays-few/add',
+  '/today/picks/add',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.addTodaysFewRequest);
@@ -142,7 +161,7 @@ crmRoutes.post(
 );
 
 crmRoutes.post(
-  '/contacts/:id/rfp',
+  '/organizations/:id/rfp',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.setRfpRequest);
@@ -186,7 +205,7 @@ crmRoutes.post(
 );
 
 crmRoutes.post(
-  '/contacts/:id/notes',
+  '/organizations/:id/notes',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.addCrmNoteRequest);
@@ -197,7 +216,7 @@ crmRoutes.post(
 
 // Edit the record's name, source and origin. Owner only. Stage, category and follow-up have their own routes.
 crmRoutes.post(
-  '/contacts/:id/organization',
+  '/organizations/:id/organization',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.updateOrganizationRequest);
@@ -208,7 +227,7 @@ crmRoutes.post(
 
 // Dismiss the "Possible duplicate" label. Owner only.
 crmRoutes.post(
-  '/contacts/:id/dismiss-duplicate',
+  '/organizations/:id/dismiss-duplicate',
   requireOwner,
   handle(async (c) => {
     await c.get('deps').db.rpc('crm_clear_possible_duplicate', { adminId: adminId(c), organizationId: pathId(c) });
@@ -218,7 +237,7 @@ crmRoutes.post(
 
 // Possible duplicates for a name and emails being typed in. Owner only, like the other writes under /crm.
 crmRoutes.post(
-  '/duplicates',
+  '/organizations/duplicates',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.duplicatesRequest);
@@ -229,7 +248,7 @@ crmRoutes.post(
 
 // Merge another record into this one. Owner only. The emptied record is removed.
 crmRoutes.post(
-  '/contacts/:id/merge',
+  '/organizations/:id/merge',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.mergeOrganizationsRequest);
@@ -242,7 +261,7 @@ crmRoutes.post(
 
 // People on a record. Owner only; they stay notes-only until invited to the portal.
 crmRoutes.post(
-  '/contacts/:id/people',
+  '/organizations/:id/people',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.crmContactPersonRequest);
@@ -251,7 +270,7 @@ crmRoutes.post(
   }),
 );
 crmRoutes.post(
-  '/contacts/:id/people/:personId',
+  '/organizations/:id/people/:personId',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.crmContactPersonRequest);
@@ -263,7 +282,7 @@ crmRoutes.post(
 );
 // Edit a portal person from the Client portal tab: name, and their sales contact details.
 crmRoutes.post(
-  '/contacts/:id/portal-people/:personId',
+  '/organizations/:id/portal-people/:personId',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.crmPortalPersonRequest);
@@ -274,7 +293,7 @@ crmRoutes.post(
   }),
 );
 crmRoutes.post(
-  '/contacts/:id/people/:personId/remove',
+  '/organizations/:id/people/:personId/remove',
   requireOwner,
   handle(async (c) => {
     await c.get('deps').db.rpc('crm_remove_contact', {
@@ -290,7 +309,7 @@ crmRoutes.post(
  * emails. Same body as Add client; the lead's organization is reused.
  */
 crmRoutes.post(
-  '/contacts/:id/invite',
+  '/organizations/:id/invite',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.inviteLeadRequest);

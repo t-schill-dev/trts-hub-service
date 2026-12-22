@@ -92,8 +92,8 @@ async function alertOwner(deps: AppEnv['Variables']['deps'], e: DecisionEvent, r
 const admin = new Hono<AppEnv>();
 admin.use('/client-inbox', requireAdmin, requireAal2);
 admin.use('/client-inbox/*', requireAdmin, requireAal2);
-admin.use('/client-notifications', requireAdmin, requireAal2);
-admin.use('/client-notifications/*', requireAdmin, requireAal2);
+admin.use('/notifications', requireAdmin, requireAal2);
+admin.use('/notifications/*', requireAdmin, requireAal2);
 admin.use('/rounds/*', requireAdmin, requireAal2);
 admin.use('/projects/:id/comments', requireAdmin, requireAal2);
 admin.use('/projects/:id/deliverables', requireAdmin, requireAal2);
@@ -178,11 +178,11 @@ admin.post(
 );
 // Notifications: a running list of what clients wrote, per staff member. Mark read or unread, delete from my own list.
 admin.get(
-  '/client-notifications',
+  '/notifications',
   handle(async (c) => send(c, api.clientItemsResponse, await c.get('deps').db.rpc<unknown>('admin_client_items', { adminId: adminId(c), now: nowIso(c) }))),
 );
 admin.post(
-  '/client-notifications/read',
+  '/notifications/read',
   handle(async (c) => {
     const b = await body(c, api.markClientItemsRequest);
     await c.get('deps').db.rpc('admin_client_items_mark', { adminId: adminId(c), ...b, now: nowIso(c) });
@@ -190,7 +190,7 @@ admin.post(
   }),
 );
 admin.post(
-  '/client-notifications/delete',
+  '/notifications/delete',
   handle(async (c) => {
     const b = await body(c, api.deleteClientItemsRequest);
     await c.get('deps').db.rpc('admin_client_items_delete', { adminId: adminId(c), ...b, now: nowIso(c) });

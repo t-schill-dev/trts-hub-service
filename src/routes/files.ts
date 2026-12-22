@@ -136,14 +136,14 @@ client.delete(
 // ----------------------------------------------------------------- admin
 // The assistant can list, download and read the log; only the owner adds or removes.
 const admin = new Hono<AppEnv>();
-admin.use('/clients/:id/files', requireAdmin, requireAal2);
-admin.use('/clients/:id/files/*', requireAdmin, requireAal2);
+admin.use('/organizations/:id/files', requireAdmin, requireAal2);
+admin.use('/organizations/:id/files/*', requireAdmin, requireAal2);
 admin.use('/files/*', requireAdmin, requireAal2);
-admin.use('/clients/:id/downloads', requireAdmin, requireAal2);
+admin.use('/organizations/:id/downloads', requireAdmin, requireAal2);
 const adminId = (c: Ctx) => c.get('admin')!.id;
 
 admin.get(
-  '/clients/:id/files',
+  '/organizations/:id/files',
   handle(async (c) => {
     const args = { adminId: adminId(c), organizationId: pathId(c) };
     const db = c.get('deps').db;
@@ -155,7 +155,7 @@ admin.get(
   }),
 );
 admin.get(
-  '/clients/:id/downloads',
+  '/organizations/:id/downloads',
   handle(async (c) => {
     const downloads = await c.get('deps').db.rpc<unknown[]>('admin_download_log', {
       adminId: adminId(c),
@@ -165,7 +165,7 @@ admin.get(
   }),
 );
 admin.post(
-  '/clients/:id/files/upload',
+  '/organizations/:id/files/upload',
   requireOwner,
   handle((c) => {
     const organizationId = pathId(c);

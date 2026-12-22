@@ -9,7 +9,7 @@ import type { VerifyToken } from './lib/tokens';
 import type { Db } from './lib/db';
 import type { Mailer } from './lib/mailer';
 import { requireJsonForWrites, requireSession, securityHeaders } from './middleware';
-import { legacyPathFor } from './routeAliases';
+import { canonicalPathFor } from './routeAliases';
 import { authRoutes } from './routes/auth';
 import { meRoutes } from './routes/me';
 import { clientStepsRoutes } from './routes/clientSteps';
@@ -97,10 +97,10 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   });
   // Renamed routes: a new path is served by the handler registered under its old path (routeAliases.ts).
   app.use('/api/*', async (c, next) => {
-    const legacy = legacyPathFor(c.req.method, c.req.path);
-    if (!legacy) return next();
+    const current = canonicalPathFor(c.req.method, c.req.path);
+    if (!current) return next();
     const url = new URL(c.req.url);
-    url.pathname = legacy;
+    url.pathname = current;
     // Hono throws when there is no execution context (tests); pass it on only when the runtime has one.
     const execCtx = (() => { try { return c.executionCtx; } catch { return undefined; } })();
     return app.fetch(new Request(url, c.req.raw), c.env, execCtx);
@@ -168,7 +168,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/me', templateRoutes.client);
   protectedApi.route('/admin', templateRoutes.admin);
-  protectedApi.route('/admin/crm', crmRoutes);
+  protectedApi.route('/admin', crmRoutes);
   protectedApi.route('/admin/team', teamRoutes);
   protectedApi.route('/admin/calendar', calendarRoutes);
   app.route('/api', protectedApi);
