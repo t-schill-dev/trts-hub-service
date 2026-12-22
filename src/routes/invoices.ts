@@ -3,6 +3,8 @@ import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireClient, requireOwner } from '../middleware';
 import { body, handle, nowIso, pathId, send, type Ctx } from '../lib/http';
 import * as api from '../contract';
+import { booksGetFromEnv, runPaymentMatch } from '../lib/paymentMatch';
+import { JOB_IDLE } from '../lib/jobHealth';
 
 // Invoices (Phase 6a): the owner lists, adds and updates them; the assistant can read the list; a client
 // sees only the sent and paid invoices of their own organization. Nothing here takes a payment.
@@ -20,6 +22,8 @@ client.get(
 const admin = new Hono<AppEnv>();
 admin.use('/invoices', requireAdmin, requireAal2);
 admin.use('/invoices/*', requireAdmin, requireAal2);
+admin.use('/payment-suggestions', requireAdmin, requireAal2);
+admin.use('/payment-suggestions/*', requireAdmin, requireAal2);
 admin.use('/projects/:id/invoices', requireAdmin, requireAal2);
 admin.get(
   '/invoices',
@@ -31,6 +35,28 @@ admin.get(
 const rpc = (c: Ctx, name: string, args: Record<string, unknown>) =>
   c.get('deps').db.rpc<unknown>(name, { adminId: adminId(c), ...args, now: nowIso(c) });
 
+admin.get(
+  '/payment-suggestions',
+  handle(async (c) => send(c, api.paymentSuggestionsResponse, await rpc(c, 'admin_list_payment_suggestions', {}))),
+);
+admin.post(
+  '/payment-suggestions/:id',
+  requireOwner,
+  handle(async (c) =>
+    send(c, api.invoiceRecord, await rpc(c, 'admin_decide_payment_suggestion', { suggestionId: pathId(c), ...(await body(c, api.decidePaymentSuggestionRequest)) })),
+  ),
+);
+// Check now instead of waiting for the hourly check.
+admin.post(
+  '/invoices/check-payments',
+  requireOwner,
+  handle(async (c) => {
+    const deps = c.get('deps');
+    const out = await runPaymentMatch(deps, booksGetFromEnv(c.env, deps.feedFetch));
+    if (out === JOB_IDLE) return c.json({ error: 'nothing_to_check' }, 409);
+    return send(c, api.checkPaymentsResponse, out);
+  }),
+);
 admin.post(
   '/projects/:id/invoices',
   requireOwner,

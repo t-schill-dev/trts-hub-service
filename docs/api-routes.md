@@ -210,9 +210,12 @@ Total: 282 routes.
 |---|---|---|---|
 | DELETE | `/api/admin/invoices/:id` | Staff (second step) | invoices.ts |
 | GET | `/api/admin/invoices` | Staff (second step) | invoices.ts |
+| GET | `/api/admin/payment-suggestions` | Staff (second step) | invoices.ts |
 | GET | `/api/me/invoices` | Client | invoices.ts |
 | PATCH | `/api/admin/invoices/:id` | Staff (second step) | invoices.ts |
 | POST | `/api/admin/invoices/:id/status` | Staff (second step) | invoices.ts |
+| POST | `/api/admin/invoices/check-payments` | Staff (second step) | invoices.ts |
+| POST | `/api/admin/payment-suggestions/:id` | Staff (second step) | invoices.ts |
 
 ## /api/.../job-flags
 
