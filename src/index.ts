@@ -1,6 +1,8 @@
 import { claudeWriter } from './lib/outreach';
+import { anthropicClient } from './lib/aiStart';
 import { createApp, type Deps } from './app';
 import type { Bindings } from './env';
+import { resolveGmail } from './lib/gmailOauth';
 import { runTeamAlerts } from './lib/teamAlerts';
 import { loadConfig } from './config';
 import { SupabaseRestDirectory } from './lib/directory';
@@ -13,6 +15,8 @@ import { runAutomations } from './lib/automations';
 import { runDailyBrief } from './lib/dailyBrief';
 import { runWeeklyDrafts } from './lib/weeklyDrafts';
 import { runFileExpiry } from './lib/fileExpiry';
+import { booksGetFromEnv, runPaymentMatch } from './lib/paymentMatch';
+import { runMailSync } from './lib/gmailSync';
 import { ResendMailer } from './lib/mailer';
 import { keepAwakeOutcome } from './lib/keepAwake';
 import { JOB_IDLE, JobFailed, runJobs } from './lib/jobHealth';
@@ -50,6 +54,7 @@ function getDeps(env: Bindings): Deps {
     site: cfg,
     outreachWriter: env.ANTHROPIC_API_KEY ? claudeWriter({ anthropicKey: env.ANTHROPIC_API_KEY, firecrawlKey: env.FIRECRAWL_API_KEY }) : undefined,
     outreachResearchOn: !!env.ANTHROPIC_API_KEY,
+    ai: env.ANTHROPIC_API_KEY ? anthropicClient(env.ANTHROPIC_API_KEY) : null,
   };
 }
 
@@ -65,6 +70,8 @@ export default {
       runJobs(deps, [
         { key: 'team_alerts', run: () => runTeamAlerts(deps) },
         { key: 'file_expiry', run: () => runFileExpiry(deps) },
+        // Reads new mail from the Workspace mailbox into the hub (read-only). Idle where no GMAIL binding exists.
+        { key: 'mail_sync', run: () => runMailSync(deps.db, resolveGmail(env), deps.now()) },
         { key: 'notification_emails', run: () => runNotificationEmails(deps) },
         { key: 'reminders', run: () => runReminders(deps) },
         { key: 'automations', run: () => runAutomations(deps) },
@@ -72,6 +79,8 @@ export default {
         { key: 'daily_brief', run: () => runDailyBrief(deps) },
         // Fridays from 12:00 US Eastern: staff-only weekly update drafts. Nothing is sent.
         { key: 'weekly_drafts', run: () => runWeeklyDrafts(deps) },
+        // Once an hour: compare unpaid invoices with money that arrived in Books. Suggestions only; idle without Books.
+        { key: 'payment_match', run: async () => (deps.now().getUTCMinutes() < 5 ? runPaymentMatch(deps, booksGetFromEnv(env)) : JOB_IDLE) },
         // Once a day: one small request so the Free Supabase project is not paused.
         {
           key: 'keep_awake',

@@ -1,0 +1,30 @@
+name: Watch for direct Supabase sign-in calls (production)
+
+# Once a day, production only: did anyone call Supabase Auth without going through the API Worker? Such a call
+# skips the per-account lockout and the Turnstile check. The Worker calls from Cloudflare addresses; any sign-in
+# call from another address fails this run, and GitHub emails you about a failed scheduled run.
+# A run that cannot check (token expired, API change) also fails, so the watch cannot go quiet by breaking.
+# The logs API reads at most 24 hours, so the window is 1430 minutes and the daily runs overlap a little.
+on:
+  schedule:
+    - cron: '17 11 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check production
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          WATCH_ALLOWED_IPS: ${{ vars.WATCH_ALLOWED_IPS }}
+        run: node scripts/watch-direct-auth.mjs eakneqkmuvpicgnveldl --minutes 1430

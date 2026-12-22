@@ -59,6 +59,8 @@
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
       // Books QA (Ledgerline API worker for QA, same database): the hub reads it worker to worker, so no web address is called.
       "services": [{ "binding": "LEDGERLINE", "service": "ledgerline-ai-qa" }],
+      // Gmail is paused on uat: the real mailbox saige@tr-trainingsolutions.com belongs to prod only. QA will get its own test Gmail.
+      // Without a GMAIL binding the mail sync stays idle and the Email page shows Not connected. The prod block below is untouched.
       // Every 5 minutes: email staff about team messages unread for 10+ minutes.
       "triggers": { "crons": ["*/5 * * * *"] },
       "vars": {
@@ -73,18 +75,31 @@
         "R2_FILES_BUCKET": "trts-hub-files-uat"
       }
     },
-    // prod: the main branch, from go-live.
+    // prod: the main branch, from go-live. Its own Supabase project (trts-hub-production).
     "prod": {
       "name": "trts-hub-service-prod",
       "ratelimits": [{ "name": "AUTH_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }, { "name": "LEAD_RATE_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }],
       // Books (Ledgerline API worker): the hub reads it worker to worker, so no web address is called.
       "services": [{ "binding": "LEDGERLINE", "service": "ledgerline-ai" }],
+      // Gmail for the Workspace mailbox saige@tr-trainingsolutions.com. Keyless, same Google setup as described for uat in git history:
+      // Google must trust this Worker (trts-hub-service-prod) in the Workload Identity pool before mail works.
+      "federated_credentials": [
+        {
+          "binding": "GMAIL",
+          "provider": "gcp",
+          "workload_identity_provider": "projects/548646278886/locations/global/workloadIdentityPools/workers/providers/cloudflare",
+          "service_account": "hub-mail-reader@constant-setup-518223-n6.iam.gserviceaccount.com",
+          "subject": "saige@tr-trainingsolutions.com",
+          "scopes": ["https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/gmail.send"]
+        }
+      ],
       // Every 5 minutes: email staff about team messages unread for 10+ minutes.
       "triggers": { "crons": ["*/5 * * * *"] },
       "vars": {
         "ENVIRONMENT": "prod",
         "SUPABASE_URL": "https://eakneqkmuvpicgnveldl.supabase.co",
-        "SUPABASE_ANON_KEY": "sb_publishable_57pp-U4d3uy4qPLLjnEwMg_6ZIPlZUI",
+        // SUPABASE_ANON_KEY is not here on purpose: the production key is a Worker secret (set with wrangler secret put
+        // SUPABASE_ANON_KEY --env prod), so it never sits in this public repository. Deploys do not remove secrets.
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
         "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
         "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq8lhlLwOJxeSi0",

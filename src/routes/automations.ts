@@ -10,15 +10,15 @@ import * as api from '../contract';
 const admin = new Hono<AppEnv>();
 admin.use('/automations', requireAdmin, requireAal2);
 admin.use('/automations/*', requireAdmin, requireAal2);
-admin.use('/clients/:id/do-not-contact', requireAdmin, requireAal2);
+admin.use('/organizations/:id/do-not-contact', requireAdmin, requireAal2);
 admin.use('/daily-brief', requireAdmin, requireAal2);
 admin.use('/job-flags', requireAdmin, requireAal2);
 admin.use('/job-flags/*', requireAdmin, requireAal2);
 admin.use('/follow-up-timing', requireAdmin, requireAal2);
 admin.use('/follow-up-timing/*', requireAdmin, requireAal2);
-admin.use('/clients/:id/follow-up', requireAdmin, requireAal2);
-admin.use('/clients/:id/follow-up/*', requireAdmin, requireAal2);
-admin.use('/clients/:id/call-missed', requireAdmin, requireAal2);
+admin.use('/organizations/:id/follow-up', requireAdmin, requireAal2);
+admin.use('/organizations/:id/follow-up/*', requireAdmin, requireAal2);
+admin.use('/organizations/:id/call-missed', requireAdmin, requireAal2);
 const rpc = (c: Ctx, name: string, args: Record<string, unknown> = {}) =>
   c.get('deps').db.rpc<unknown>(name, { adminId: c.get('admin')!.id, ...args, now: nowIso(c) });
 const screen = (c: Ctx, name: string, args: Record<string, unknown> = {}, status: 200 | 201 = 200) => async () => send(c, api.automationsResponse, await rpc(c, name, args), status);
@@ -48,14 +48,14 @@ admin.post(
   }),
 );
 admin.get(
-  '/clients/:id/do-not-contact',
+  '/organizations/:id/do-not-contact',
   handle(async (c) => {
     const r = await rpc(c, 'admin_get_do_not_contact', { organizationId: pathId(c) });
     return r ? send(c, api.doNotContactResponse, r) : c.json({ error: 'not_found' }, 404);
   }),
 );
 admin.post(
-  '/clients/:id/do-not-contact',
+  '/organizations/:id/do-not-contact',
   requireOwner,
   handle(async (c) => send(c, api.doNotContactResponse, await rpc(c, 'admin_set_do_not_contact', { organizationId: pathId(c), value: (await body(c, api.setDoNotContactRequest)).value }))),
 );
@@ -96,9 +96,9 @@ admin.post(
   }),
 );
 admin.post('/follow-up-timing/reset-all-contacts', requireOwner, handle(async (c) => send(c, api.followUpScreenResponse, await rpc(c, 'admin_reset_all_follow_up'))));
-admin.get('/clients/:id/follow-up', handle(async (c) => send(c, api.contactFollowUpCard, await rpc(c, 'admin_contact_follow_up', { organizationId: pathId(c) }))));
+admin.get('/organizations/:id/follow-up', handle(async (c) => send(c, api.contactFollowUpCard, await rpc(c, 'admin_contact_follow_up', { organizationId: pathId(c) }))));
 admin.put(
-  '/clients/:id/follow-up/:key',
+  '/organizations/:id/follow-up/:key',
   requireOwner,
   handle(async (c) => {
     const key = timingKey(c);
@@ -107,7 +107,7 @@ admin.put(
   }),
 );
 admin.delete(
-  '/clients/:id/follow-up/:key',
+  '/organizations/:id/follow-up/:key',
   requireOwner,
   handle(async (c) => {
     const key = timingKey(c);
@@ -115,7 +115,7 @@ admin.delete(
     return send(c, api.contactFollowUpCard, await rpc(c, 'admin_reset_contact_follow_up', { organizationId: pathId(c), key }));
   }),
 );
-admin.delete('/clients/:id/follow-up', requireOwner, handle(async (c) => send(c, api.contactFollowUpCard, await rpc(c, 'admin_reset_contact_follow_up', { organizationId: pathId(c) }))));
-admin.post('/clients/:id/call-missed', requireOwner, handle(async (c) => send(c, api.callMissedResponse, await rpc(c, 'admin_mark_call_missed', { organizationId: pathId(c) }))));
+admin.delete('/organizations/:id/follow-up', requireOwner, handle(async (c) => send(c, api.contactFollowUpCard, await rpc(c, 'admin_reset_contact_follow_up', { organizationId: pathId(c) }))));
+admin.post('/organizations/:id/call-missed', requireOwner, handle(async (c) => send(c, api.callMissedResponse, await rpc(c, 'admin_mark_call_missed', { organizationId: pathId(c) }))));
 
 export const automationRoutes = { admin };

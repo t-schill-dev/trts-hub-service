@@ -11,10 +11,10 @@ import * as api from '../contract';
 // log as CSV or PDF (same rows). The database writes each export to the activity log. Owner only.
 
 const admin = new Hono<AppEnv>();
-admin.use('/clients/:id/approvals.csv', requireAdmin, requireAal2, requireOwner);
-admin.use('/clients/:id/approvals.pdf', requireAdmin, requireAal2, requireOwner);
+admin.use('/organizations/:id/approvals.csv', requireAdmin, requireAal2, requireOwner);
+admin.use('/organizations/:id/approvals.pdf', requireAdmin, requireAal2, requireOwner);
 admin.get(
-  '/clients/:id/approvals.csv',
+  '/organizations/:id/approvals.csv',
   handle(async (c) => {
     const data = checked(
       api.approvalExportResponse,
@@ -36,7 +36,7 @@ admin.get(
 );
 
 admin.get(
-  '/clients/:id/approvals.pdf',
+  '/organizations/:id/approvals.pdf',
   handle(async (c) => {
     const data = checked(
       api.approvalExportResponse,

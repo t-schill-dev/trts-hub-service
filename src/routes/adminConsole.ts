@@ -15,8 +15,8 @@ import { RESEND_WAIT_MS, SIGNING_LIMITS } from '../policy';
 // before anything else. Clients get 403 whatever they try.
 
 export const adminConsoleRoutes = new Hono<AppEnv>();
-adminConsoleRoutes.use('/clients/*', requireAdmin, requireAal2);
-adminConsoleRoutes.use('/clients', requireAdmin, requireAal2);
+adminConsoleRoutes.use('/organizations/*', requireAdmin, requireAal2);
+adminConsoleRoutes.use('/projects', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/people/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/projects/*', requireAdmin, requireAal2);
 adminConsoleRoutes.use('/notes/*', requireAdmin, requireAal2);
@@ -96,7 +96,7 @@ export async function invite(c: Ctx, targets: InviteTarget[]): Promise<InviteRes
 // ------------------------------------------------------------------ clients
 
 adminConsoleRoutes.get(
-  '/clients',
+  '/projects',
   handle(async (c) => {
     const clients = await c.get('deps').db.rpc('admin_list_clients', { now: nowIso(c) });
     return send(c, api.listClientsResponse, { clients });
@@ -104,7 +104,7 @@ adminConsoleRoutes.get(
 );
 
 adminConsoleRoutes.get(
-  '/clients/:id',
+  '/organizations/:id/project',
   handle(async (c) => {
     const organizationId = pathId(c);
     const client = await c.get('deps').db.rpc('admin_get_client', { organizationId, now: nowIso(c) });
@@ -120,7 +120,7 @@ adminConsoleRoutes.get(
  * everything to that person's own organization, as they do for the client.
  */
 adminConsoleRoutes.get(
-  '/clients/:id/preview',
+  '/organizations/:id/preview',
   handle(async (c) => {
     const organizationId = pathId(c);
     const { db, site } = c.get('deps');
@@ -164,7 +164,7 @@ adminConsoleRoutes.get(
 
 /** Archive a client (hidden from the list, nothing else changes) or restore it. */
 adminConsoleRoutes.post(
-  '/clients/:id/archive',
+  '/organizations/:id/archive',
   handle(async (c) => {
     const organizationId = pathId(c);
     const b = await body(c, api.archiveClientRequest);
@@ -175,7 +175,7 @@ adminConsoleRoutes.post(
 
 /** What a delete would remove, for the warning screen. */
 adminConsoleRoutes.get(
-  '/clients/:id/delete-summary',
+  '/organizations/:id/delete-summary',
   handle(async (c) => {
     const summary = await c.get('deps').db.rpc('admin_client_delete_summary', { adminId: adminId(c), organizationId: pathId(c) });
     return send(c, api.deleteSummaryResponse, summary);
@@ -187,7 +187,7 @@ adminConsoleRoutes.get(
  * code. Everything attached goes with it: people, projects, steps, files (also from storage), deals.
  */
 adminConsoleRoutes.post(
-  '/clients/:id/delete',
+  '/organizations/:id/delete',
   handle(async (c) => {
     const organizationId = pathId(c);
     const b = await body(c, api.deleteClientRequest);
@@ -220,7 +220,7 @@ adminConsoleRoutes.post(
 
 /** Start a project for a client that has none open (restored, or never came through the pipeline). */
 adminConsoleRoutes.post(
-  '/clients/:id/start-project',
+  '/organizations/:id/start-project',
   handle(async (c) => {
     const organizationId = pathId(c);
     const b = await body(c, api.startProjectRequest);
@@ -252,7 +252,7 @@ async function setDueDates(c: Ctx, projectId: string, items: { dueDayOffset?: nu
 
 /** Add client wizard. Saves a draft; with send: true also sends the invitations. */
 adminConsoleRoutes.post(
-  '/clients',
+  '/projects',
   handle(async (c) => {
     const b = await body(c, api.createClientRequest);
     if (b.contacts.length > b.organization.peopleLimit) return c.json({ error: 'people_limit' }, 409);
@@ -287,7 +287,7 @@ adminConsoleRoutes.post(
 );
 
 adminConsoleRoutes.patch(
-  '/clients/:id',
+  '/organizations/:id',
   handle(async (c) => {
     const organizationId = pathId(c);
     const { name } = await body(c, api.renameClientRequest);
@@ -298,7 +298,7 @@ adminConsoleRoutes.patch(
 
 /** Send the invitations a draft client has not had yet. */
 adminConsoleRoutes.post(
-  '/clients/:id/invitations',
+  '/organizations/:id/invitations',
   handle(async (c) => {
     const organizationId = pathId(c);
     await body(c, api.emptyRequest);
@@ -309,7 +309,7 @@ adminConsoleRoutes.post(
 );
 
 adminConsoleRoutes.post(
-  '/clients/:id/people',
+  '/organizations/:id/project/people',
   handle(async (c) => {
     const organizationId = pathId(c);
     const b = await body(c, api.addPersonRequest);
@@ -330,7 +330,7 @@ adminConsoleRoutes.post(
 );
 
 adminConsoleRoutes.post(
-  '/clients/:id/people-limit',
+  '/organizations/:id/people-limit',
   handle(async (c) => {
     const organizationId = pathId(c);
     const b = await body(c, api.setPeopleLimitRequest);
@@ -415,7 +415,7 @@ adminConsoleRoutes.post(
 // -------------------------------------------------------------------- notes
 
 adminConsoleRoutes.post(
-  '/clients/:id/notes',
+  '/organizations/:id/project/notes',
   handle(async (c) => {
     const organizationId = pathId(c);
     const b = await body(c, api.noteRequest);
@@ -551,7 +551,7 @@ adminConsoleRoutes.get('/signing-counter', handle(signingCounter));
 
 /** On the client page. */
 adminConsoleRoutes.get(
-  '/clients/:id/signing-counter',
+  '/organizations/:id/signing-counter',
   handle(async (c) => {
     const organizationId = pathId(c);
     const page = await c.get('deps').db.rpc('admin_get_client', { organizationId, now: nowIso(c) });

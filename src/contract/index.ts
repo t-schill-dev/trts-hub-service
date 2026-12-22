@@ -452,6 +452,11 @@ export const inviteLeadRequest = createClientRequest;
 
 export const okResponse = ok;
 
+/** GET /admin/team/mutes: the channels and projects I muted (migration 0118). */
+export const mutesResponse = z.object({ channels: z.array(z.string().uuid()), projects: z.array(z.string().uuid()) });
+/** PUT /admin/team/mutes: mute or unmute one channel or project, for me only. */
+export const setMuteRequest = z.object({ kind: z.enum(['channel', 'project']), targetId: z.string().uuid(), muted: z.boolean() });
+
 /** Comments on a step (optional per step). Replies to the client and the owner read the same list. */
 export const stepComment = z.object({
   id: z.string(),
@@ -1560,6 +1565,23 @@ export const addInvoiceRequest = z.object(invoiceFields);
 export const updateInvoiceRequest = z.object(invoiceFields);
 /** POST /admin/invoices/:id/status (owner only). */
 export const setInvoiceStatusRequest = z.object({ status: z.enum(['sent', 'paid']) });
+/** A Books deposit that probably paid a sent invoice. Staff only; the owner confirms or dismisses it. */
+export const paymentSuggestion = z.object({
+  id: z.string(),
+  invoiceId: z.string(),
+  txnDate: isoDate,
+  amountCents: z.number().int(),
+  payee: z.string().nullable(),
+  description: z.string().nullable(),
+  strength: z.enum(['strong', 'possible']),
+  reasons: z.array(z.string()),
+});
+export type PaymentSuggestion = z.output<typeof paymentSuggestion>;
+export const paymentSuggestionsResponse = z.object({ suggestions: z.array(paymentSuggestion) });
+/** POST /admin/payment-suggestions/:id (owner only). Confirm marks the invoice paid on the deposit date. */
+export const decidePaymentSuggestionRequest = z.object({ decision: z.enum(['confirm', 'dismiss']) });
+/** POST /admin/invoices/check-payments (owner only). books_not_set_up when Books is not connected here. */
+export const checkPaymentsResponse = z.object({ checked: z.number().int(), suggested: z.number().int() });
 
 // ------------------------------------------------------------------- requirements (Phase 6b)
 export const requirementStatus = z.enum(['new', 'small', 'in_scope', 'change_request', 'done']);
@@ -2229,3 +2251,225 @@ export const quickActionSaveRequest = z
   .refine((v) => v.kind === 'followup' || v.body.length > 0, { message: 'Add the words to use.' });
 export const quickActionSaveResponse = z.object({ id });
 export const quickActionDeleteResponse = z.object({ ok: z.literal(true) });
+
+// ------------------------------------------------------------------- mail (read-only sync, migration 0110)
+export const mailFolder = z.union([z.enum(['inbox', 'sent', 'starred', 'trash']), z.string().regex(/^label:[A-Za-z0-9_-]{1,64}$/)]);
+/** POST /admin/email/threads/:id/action: what to do to one conversation, in Gmail and in the hub's copy. */
+export const mailAction = z.enum(['star', 'unstar', 'read', 'unread', 'trash', 'restore']);
+export const mailActionRequest = z.object({ action: mailAction });
+/** Folders are Gmail labels. */
+export const mailLabelsResponse = z.object({ items: z.array(z.object({ id: z.string(), name: z.string() })) });
+export const mailCreateLabelRequest = z.object({ name: z.string().trim().min(1).max(60) });
+/** POST /admin/email/threads/:id/label: put the conversation in a folder (on) or take it out (off). */
+export const mailThreadLabelRequest = z.object({ labelId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), on: z.boolean() });
+/** Filters: a rule on NEW mail whose sender or subject contains some text. */
+export const mailRuleRequest = z
+  .object({
+    id: z.string().uuid().optional(),
+    name: z.string().trim().max(100).default(''),
+    field: z.enum(['from', 'subject']),
+    value: z.string().trim().min(1).max(200),
+    labelId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).nullable().default(null),
+    star: z.boolean().default(false),
+    markRead: z.boolean().default(false),
+    skipInbox: z.boolean().default(false),
+    enabled: z.boolean().default(true),
+  })
+  .refine((r) => r.labelId !== null || r.star || r.markRead || r.skipInbox, 'a rule needs something to do');
+export const mailRulesResponse = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      field: z.enum(['from', 'subject']),
+      value: z.string(),
+      labelId: z.string().nullable(),
+      star: z.boolean(),
+      markRead: z.boolean(),
+      skipInbox: z.boolean(),
+      enabled: z.boolean(),
+    }),
+  ),
+});
+export type MailRuleRequest = z.input<typeof mailRuleRequest>;
+export type MailAction = z.output<typeof mailAction>;
+/** POST /admin/email/send: one message from the mailbox. A reply names the conversation it answers. */
+const mailAddress = z.string().trim().toLowerCase().max(320).regex(/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/);
+export const mailSendRequest = z.object({
+  to: z.array(mailAddress).min(1).max(10),
+  cc: z.array(mailAddress).max(10).default([]),
+  subject: z.string().trim().min(1).max(300).refine((v) => !/[\r\n]/.test(v), 'one line'),
+  body: z.string().min(1).max(20_000),
+  replyToThreadId: z.string().max(64).optional(),
+  /** Which signature to add under the message (migration 0117): a key from GET /email/signatures. Empty = none. */
+  signature: z.string().max(30).optional(),
+});
+export type MailSendRequest = z.input<typeof mailSendRequest>;
+export const mailSendResponse = z.object({ ok: z.literal(true), id: z.string(), threadId: z.string() });
+export type MailSendResponse = z.output<typeof mailSendResponse>;
+/** GET /admin/email/threads?folder=&q=&offset=: the owner's copy of the Workspace mailbox, newest conversation first. */
+export const mailThreadsResponse = z.object({
+  mailbox: z.string().nullable(),
+  lastSyncedAt: z.string().nullable(),
+  lastError: z.string().nullable(),
+  backfillDone: z.boolean(),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      subject: z.string(),
+      snippet: z.string(),
+      lastAt: z.string(),
+      messageCount: z.number(),
+      unread: z.boolean(),
+      starred: z.boolean(),
+      lastDirection: z.enum(['in', 'out']).nullable(),
+      lastFromName: z.string().nullable(),
+      lastFromEmail: z.string().nullable(),
+    }),
+  ),
+});
+/** GET /admin/email/threads/:id: one conversation, oldest message first. Plain text only. */
+export const mailThreadResponse = z.object({
+  id: z.string(),
+  subject: z.string(),
+  unread: z.boolean(),
+  starred: z.boolean(),
+  trashed: z.boolean(),
+  /** Folder (label) ids this conversation is in. */
+  labels: z.array(z.string()),
+  messages: z.array(
+    z.object({
+      id: z.string(),
+      direction: z.enum(['in', 'out']),
+      fromName: z.string(),
+      fromEmail: z.string(),
+      to: z.array(z.string()),
+      cc: z.array(z.string()),
+      subject: z.string(),
+      body: z.string(),
+      sentAt: z.string(),
+      attachments: z.number(),
+    }),
+  ),
+});
+/** Lead check: senders of new mail who are not contacts yet, scored by plain rules; the owner decides. */
+export const mailLeadsResponse = z.object({
+  pending: z.number(),
+  items: z.array(
+    z.object({
+      email: z.string(),
+      name: z.string(),
+      status: z.enum(['pending', 'lead', 'not_lead', 'blocked']),
+      auto: z.boolean(),
+      score: z.number(),
+      reasons: z.array(z.string()),
+      threadId: z.string().nullable(),
+      subject: z.string(),
+      snippet: z.string(),
+      firstSeenAt: z.string(),
+      decidedAt: z.string().nullable(),
+      organizationId: z.string().nullable(),
+    }),
+  ),
+});
+export const mailLeadDecideRequest = z.object({
+  email: z.string().trim().toLowerCase().email().max(320),
+  action: z.enum(['add', 'not_lead', 'block', 'reopen']),
+  organizationName: z.string().trim().max(200).optional(),
+  contactName: z.string().trim().max(200).optional(),
+  need: z.string().trim().max(2000).optional(),
+});
+export const mailLeadDecideResponse = z.object({ status: z.enum(['pending', 'lead', 'not_lead', 'blocked']), organizationId: z.string().optional() });
+export type MailLeadsResponse = z.output<typeof mailLeadsResponse>;
+export type MailLeadDecideRequest = z.input<typeof mailLeadDecideRequest>;
+// How many conversations in the inbox are unread (for the number beside Email in the menu).
+export const mailUnreadResponse = z.object({ unread: z.number(), leads: z.number().default(0) });
+export type MailUnreadResponse = z.output<typeof mailUnreadResponse>;
+/** GET /admin/email/threads/:id/html: the HTML of each message, read live from Gmail (never stored). null = plain text only. */
+export const mailThreadHtmlResponse = z.object({ messages: z.array(z.object({ id: z.string(), html: z.string().nullable() })) });
+export type MailThreadHtmlResponse = z.output<typeof mailThreadHtmlResponse>;
+// ---- Mail templates (migration 0116): reusable emails for the Templates tab. Owner only. ----
+export const mailTemplate = z.object({ id, name: z.string(), category: z.string(), subject: z.string(), body: z.string() });
+export type MailTemplate = z.output<typeof mailTemplate>;
+export const mailTemplatesResponse = z.object({ templates: z.array(mailTemplate) });
+export const saveMailTemplateRequest = z.object({
+  name: z.string().trim().min(1).max(120),
+  category: z.string().trim().max(60).default('Other'),
+  subject: z.string().trim().max(300).default(''),
+  body: z.string().min(1).max(8000),
+});
+export type SaveMailTemplateRequest = z.input<typeof saveMailTemplateRequest>;
+export const saveMailTemplateResponse = z.object({ id });
+export const mailSignature = z.object({ key: z.string(), name: z.string(), html: z.string(), plain: z.string() });
+export type MailSignature = z.output<typeof mailSignature>;
+export const mailSignaturesResponse = z.object({ signatures: z.array(mailSignature) });
+// ---- Draft edits and AI help on a draft (migration 0116). Nothing here sends an email. ----
+export const updateDraftRequest = z.object({ subject: z.string().max(200).default(''), body: z.string().trim().min(1).max(8000) });
+export type UpdateDraftRequest = z.input<typeof updateDraftRequest>;
+export const DRAFT_REFINE_ACTIONS = ['shorten', 'warmer', 'formal', 'simpler', 'clearer', 'custom'] as const;
+export const refineDraftRequest = z.object({
+  action: z.enum(DRAFT_REFINE_ACTIONS),
+  /** Only for "custom": what the owner wants changed. */
+  instruction: z.string().trim().max(500).optional(),
+  /** The text as it is now in the editor (it may hold edits that are not saved yet). */
+  body: z.string().trim().min(1).max(8000),
+});
+export type RefineDraftRequest = z.input<typeof refineDraftRequest>;
+export const refineDraftResponse = z.object({ body: z.string() });
+export type MailThreadsResponse = z.output<typeof mailThreadsResponse>;
+export type MailThreadResponse = z.output<typeof mailThreadResponse>;
+// ---- AI start page (migration 0115): the owner asks Claude, after approving exactly what is sent. ----
+export const AI_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'] as const;
+export const aiDraft = z.object({
+  id,
+  label: z.string(),
+  title: z.string(),
+  body: z.string(),
+  model: z.enum(AI_MODELS),
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+  estCostUsd: z.number(),
+  organizationId: z.string().nullable(),
+  organizationName: z.string().nullable(),
+  createdAt: z.string(),
+});
+export const aiStartResponse = z.object({
+  /** False until the Anthropic key is set in Cloudflare: the page then explains what is missing. */
+  configured: z.boolean(),
+  models: z.array(z.object({ id: z.enum(AI_MODELS), name: z.string(), note: z.string() })),
+  defaultModel: z.enum(AI_MODELS),
+  maxTokens: z.number(),
+  monthCalls: z.number(),
+  monthCostUsd: z.number(),
+  drafts: z.array(aiDraft),
+});
+/** POST /admin/ai/preview: builds the text that would be sent, with names, emails and phone numbers masked. Sends nothing. */
+/** Hard cap on the text that goes to Claude in one request (question plus client summary). The owner's rule. */
+export const AI_MAX_CHARS = 2000;
+export const aiPreviewRequest = z.object({
+  text: z.string().trim().min(1).max(AI_MAX_CHARS),
+  organizationId: id.nullish().transform((v) => v ?? null),
+});
+export const aiRestoreMap = z.record(z.string().regex(/^\[(Name|Email|Phone|Organization) \d{1,3}\]$/), z.string().min(1).max(300));
+export const aiPreviewResponse = z.object({
+  /** Fixed instructions that travel with the text. Shown, not editable. */
+  system: z.string(),
+  /** The text that will be sent. The owner may edit it before approving. */
+  outgoing: z.string(),
+  /** Placeholder to original value. Stays between this server and the owner's browser; it is never sent to Claude. */
+  restore: aiRestoreMap,
+  masked: z.object({ names: z.number(), emails: z.number(), phones: z.number(), organizations: z.number() }),
+  organizationName: z.string().nullable(),
+  /** True when the client summary was cut short to stay inside the character cap. */
+  contextTrimmed: z.boolean().default(false),
+});
+/** POST /admin/ai/send: only with approved true. Sends exactly `outgoing`, then saves Claude's answer as a draft. */
+export const aiSendRequest = z.object({
+  approved: z.literal(true),
+  outgoing: z.string().trim().min(1).max(AI_MAX_CHARS),
+  restore: aiRestoreMap,
+  model: z.enum(AI_MODELS),
+  organizationId: id.nullish().transform((v) => v ?? null),
+});
+export const aiSendResponse = z.object({ draft: aiDraft, stopReason: z.string().nullable() });
+export const aiDiscardResponse = z.object({ ok: z.literal(true) });

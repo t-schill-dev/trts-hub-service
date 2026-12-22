@@ -81,7 +81,7 @@ admin.put(
 );
 
 admin.get(
-  '/clients/:id/intake-answers',
+  '/organizations/:id/intake-answers',
   handle(async (c) => send(c, api.intakeAnswersResponse, await rpc(c, 'admin_intake_answers', { organizationId: pathId(c) }))),
 );
 

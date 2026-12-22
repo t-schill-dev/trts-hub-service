@@ -9,6 +9,7 @@ import type { VerifyToken } from './lib/tokens';
 import type { Db } from './lib/db';
 import type { Mailer } from './lib/mailer';
 import { requireJsonForWrites, requireSession, securityHeaders } from './middleware';
+import { canonicalPathFor } from './routeAliases';
 import { authRoutes } from './routes/auth';
 import { meRoutes } from './routes/me';
 import { clientStepsRoutes } from './routes/clientSteps';
@@ -42,6 +43,10 @@ import { leadRoutes, type VerifyCaptcha } from './routes/leads';
 import { calendarRoutes } from './routes/calendar';
 import { projectsOverviewRoutes } from './routes/projectsOverview';
 import { booksRoutes } from './routes/books';
+import { aiStartRoutes } from './routes/aiStart';
+import type { AiClient } from './lib/aiStart';
+import { gmailStatusRoutes } from './routes/gmailStatus';
+import { mailRoutes } from './routes/mail';
 
 /** Everything the API needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -64,6 +69,8 @@ export interface Deps {
   outreachWriter?: OutreachWriter;
   /** True when research and drafting use Firecrawl and Claude (shown in the popup). */
   outreachResearchOn?: boolean;
+  /** Claude Messages API for the AI start page; null/absent when ANTHROPIC_API_KEY is not set. Tests replace it. */
+  ai?: AiClient | null;
 }
 
 export type AppEnv = { Bindings: Bindings; Variables: Variables & { deps: Deps } };
@@ -87,6 +94,16 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   app.use('*', async (c, next) => {
     c.set('deps', getDeps(c.env));
     await next();
+  });
+  // Renamed routes: a new path is served by the handler registered under its old path (routeAliases.ts).
+  app.use('/api/*', async (c, next) => {
+    const current = canonicalPathFor(c.req.method, c.req.path);
+    if (!current) return next();
+    const url = new URL(c.req.url);
+    url.pathname = current;
+    // Hono throws when there is no execution context (tests); pass it on only when the runtime has one.
+    const execCtx = (() => { try { return c.executionCtx; } catch { return undefined; } })();
+    return app.fetch(new Request(url, c.req.raw), c.env, execCtx);
   });
   app.use('/api/*', requireJsonForWrites);
   // Each address serves only its own side (owner decision, 5 December 2026): on the hub address the client
@@ -143,12 +160,15 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', automationRoutes.admin);
   protectedApi.route('/admin', projectsOverviewRoutes.admin);
   protectedApi.route('/admin', booksRoutes.admin);
+  protectedApi.route('/admin', aiStartRoutes.admin);
+  protectedApi.route('/admin', gmailStatusRoutes.admin);
+  protectedApi.route('/admin', mailRoutes.admin);
   protectedApi.route('/admin', quickActionRoutes.admin);
   protectedApi.route('/admin', adminRoutes);
   protectedApi.route('/admin', adminConsoleRoutes);
   protectedApi.route('/me', templateRoutes.client);
   protectedApi.route('/admin', templateRoutes.admin);
-  protectedApi.route('/admin/crm', crmRoutes);
+  protectedApi.route('/admin', crmRoutes);
   protectedApi.route('/admin/team', teamRoutes);
   protectedApi.route('/admin/calendar', calendarRoutes);
   app.route('/api', protectedApi);

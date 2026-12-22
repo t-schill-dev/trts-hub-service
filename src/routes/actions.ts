@@ -29,18 +29,18 @@ client.post(
 );
 
 const admin = new Hono<AppEnv>();
-admin.use('/clients/:id/actions', requireAdmin, requireAal2);
+admin.use('/organizations/:id/actions', requireAdmin, requireAal2);
 admin.use('/actions/*', requireAdmin, requireAal2);
 admin.use('/steps/:id/action', requireAdmin, requireAal2);
 admin.get(
-  '/clients/:id/actions',
+  '/organizations/:id/actions',
   handle(async (c) => {
     const actions = await c.get('deps').db.rpc<unknown[]>('admin_list_actions', { adminId: adminId(c), organizationId: pathId(c) });
     return send(c, api.actionsResponse, { actions });
   }),
 );
 admin.post(
-  '/clients/:id/actions',
+  '/organizations/:id/actions',
   requireOwner,
   handle(async (c) => {
     const b = await body(c, api.createActionRequest);

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { crmRoutes } from '../src/routes/crm';
 import { setup } from './helpers';
 import { freshDatabase, PgDb } from './pgDb';
 
@@ -40,7 +41,7 @@ const call = (r: { method: string; path: string }, headers: Record<string, strin
 describe('every protected route has its door', () => {
   it('finds the routes (guards against the matrix silently testing nothing)', () => {
     expect(routes.length).toBeGreaterThan(40);
-    expect(routes.some((r) => r.path.startsWith('/api/admin/crm'))).toBe(true);
+    expect(routes.some((r) => r.path === '/api/admin/organizations')).toBe(true);
     expect(routes.some((r) => r.path.startsWith('/api/me'))).toBe(true);
   });
 
@@ -74,9 +75,14 @@ describe('every protected route has its door', () => {
     }
   });
 
-  it('the assistant never changes the CRM: every write under /api/admin/crm is refused', async () => {
+  it('the assistant never changes the CRM: every write in the CRM router is refused', async () => {
     const allowed = new Set<string>();
-    const writes = routes.filter((r) => r.method !== 'GET' && r.path.startsWith('/api/admin/crm'));
+    // The CRM router's own route list, mounted at /api/admin. Paths under /organizations are shared with the
+    // client routes, so they cannot be picked out by prefix.
+    const crm = crmRoutes.routes
+      .filter((r) => r.method !== 'GET' && r.method !== 'ALL')
+      .map((r) => ({ method: r.method, path: ('/api/admin' + r.path).replace(/:[A-Za-z]+/g, ID).replace(/\/\*$/, '') }));
+    const writes = crm;
     expect(writes.length).toBeGreaterThan(5);
     const got: string[] = [];
     for (const r of writes) {
