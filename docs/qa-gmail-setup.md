@@ -1,6 +1,6 @@
 # QA test mailbox (uat only)
 
-The real mailbox, saige@tr-trainingsolutions.com, belongs to prod. QA uses its own free Gmail account so no real mail or contacts reach the QA database.
+The real mailbox, the saige@ mailbox, belongs to prod. QA uses its own free Gmail account so no real mail or contacts reach the QA database.
 
 Nothing here touches prod. Do not set these secrets on the prod Worker.
 
