@@ -26,6 +26,8 @@ export interface SiteInfo {
   ownerName: string;
   ownerTitle: string;
   contactEmail: string;
+  /** Where problem reports from clients go (an alias). Falls back to contactEmail. */
+  supportEmail?: string;
 }
 
 export interface PortalConfig extends SiteInfo {
@@ -69,14 +71,25 @@ export function checkSite(s: unknown): SiteInfo {
   for (const k of ['brandName', 'ownerName', 'ownerTitle'] as const) {
     if (typeof o[k] !== 'string' || !(o[k] as string).trim()) throw new ConfigError(`site.json ${k}`);
   }
-  if (typeof o.contactEmail !== 'string' || !EMAIL_PATTERN.test(o.contactEmail.trim())) {
+  // The internal address is built from the mailbox name and the mail domain, so the full address is never written in the repo.
+  const contactEmail =
+    typeof o.contactEmail === 'string'
+      ? o.contactEmail
+      : typeof o.contactMailbox === 'string' && typeof o.mailDomain === 'string'
+        ? `${o.contactMailbox.trim()}@${o.mailDomain.trim()}`
+        : '';
+  if (!EMAIL_PATTERN.test(contactEmail.trim())) {
     throw new ConfigError('site.json contactEmail');
   }
+  if (o.supportEmail !== undefined && (typeof o.supportEmail !== 'string' || !EMAIL_PATTERN.test(o.supportEmail.trim()))) {
+    throw new ConfigError('site.json supportEmail');
+  }
   return {
+    ...(typeof o.supportEmail === 'string' ? { supportEmail: o.supportEmail.trim().toLowerCase() } : {}),
     brandName: (o.brandName as string).trim(),
     ownerName: (o.ownerName as string).trim(),
     ownerTitle: (o.ownerTitle as string).trim(),
-    contactEmail: o.contactEmail.trim().toLowerCase(),
+    contactEmail: contactEmail.trim().toLowerCase(),
   };
 }
 
@@ -96,6 +109,12 @@ export function loadConfig(env: Bindings, site: unknown = siteFile): PortalConfi
     mailFrom: required(env, 'MAIL_FROM'),
     ...checkSite(site),
   };
+  const alias = env.MAIL_ALIAS_OVERRIDE?.trim().toLowerCase();
+  if (alias) {
+    if (environment === 'prod' || !EMAIL_PATTERN.test(alias)) throw new ConfigError('MAIL_ALIAS_OVERRIDE');
+    cfg.contactEmail = alias;
+    cfg.supportEmail = alias;
+  }
   if (site === siteFile) cache.set(env, cfg);
   return cfg;
 }

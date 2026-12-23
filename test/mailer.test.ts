@@ -7,14 +7,22 @@ describe('welcome email', () => {
   const mail = { to: 'dana@harbor.example', displayName: 'Dana', organizationName: 'Harbor <Health>', idempotencyKey: 'k' };
   const brand = loadConfig(testEnv, testSite);
 
+  it('shows the support address, not the reply address, to the client', () => {
+    const b = loadConfig(testEnv, { ...testSite, supportEmail: 'support@studio.example' });
+    const { text, html } = welcomeEmail(mail, b);
+    expect(text).toContain('email support@studio.example.');
+    expect(text).not.toContain('saige@studio.example');
+    expect(html).not.toContain('saige@studio.example');
+  });
+
   it('uses the configured portal address, contact person and contact email', () => {
     const { subject, text, html } = welcomeEmail(mail, brand);
     expect(subject).toBe('Your project space is ready');
     expect(text).toContain('Hi Dana,');
     expect(text).toContain('Use this email address to sign in.');
     expect(text).toContain('sign-in code');
-    expect(text).toContain('Robin Vale, Founder. Send your questions through the portal, or email hello@studio.example.');
-    expect(html).toContain('<a href="mailto:hello@studio.example"');
+    expect(text).toContain('Robin Vale, Founder. Send your questions through the portal, or email saige@studio.example.');
+    expect(html).toContain('<a href="mailto:saige@studio.example"');
     expect(text).toContain('Example Studio. You received this email');
     expect(text).not.toMatch(/TRTS\b/);
     expect(text).not.toContain('replies within');

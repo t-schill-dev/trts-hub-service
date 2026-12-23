@@ -30,7 +30,7 @@
     "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
     "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
     "TURNSTILE_SIGNIN_SITE_KEY": "1x00000000000000000000AA",
-    "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+    "MAIL_FROM": "Trauma Responsive Training Solutions <no-reply@mail.tr-trainingsolutions.com>",
     "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
     "R2_FILES_BUCKET": "trts-hub-files-uat"
   },
@@ -46,7 +46,7 @@
       "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
       "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
       "TURNSTILE_SIGNIN_SITE_KEY": "1x00000000000000000000AA",
-      "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+      "MAIL_FROM": "Trauma Responsive Training Solutions <no-reply@mail.tr-trainingsolutions.com>",
       "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
       "R2_FILES_BUCKET": "trts-hub-files-uat"
     }
@@ -81,9 +81,11 @@
         "PORTAL_URL": "https://portal-qa.traumaresponsive-trainingsolutions.com",
         "HUB_URL": "https://hub-qa.traumaresponsive-trainingsolutions.com",
         "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq75H-IUTMhHXSS",
-        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+        "MAIL_FROM": "Trauma Responsive Training Solutions <no-reply@mail.tr-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
-        "R2_FILES_BUCKET": "trts-hub-files-uat"
+        "R2_FILES_BUCKET": "trts-hub-files-uat",
+        // QA alias: replies, alerts and the daily brief from uat go here, so QA mail is easy to filter from real mail.
+        "MAIL_ALIAS_OVERRIDE": "qa@tr-trainingsolutions.com"
       }
     },
     // prod: the main branch, from go-live. Its own Supabase project (trts-hub-production).
@@ -114,7 +116,7 @@
         "PORTAL_URL": "https://portal.traumaresponsive-trainingsolutions.com",
         "HUB_URL": "https://hub.traumaresponsive-trainingsolutions.com",
         "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq8lhlLwOJxeSi0",
-        "MAIL_FROM": "Trauma Responsive Training Solutions <noreply@mail.traumaresponsive-trainingsolutions.com>",
+        "MAIL_FROM": "Trauma Responsive Training Solutions <no-reply@mail.tr-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
         "R2_FILES_BUCKET": "trts-hub-files-prod"
       }

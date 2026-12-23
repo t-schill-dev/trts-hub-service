@@ -9,6 +9,7 @@ import { NOTICE_COPY } from '../emails/notice.copy';
 import { RECOVERY_NOTICE_COPY } from '../emails/recoveryNotice.copy';
 import { DAILY_BRIEF_COPY } from '../emails/dailyBrief.copy';
 import { JOB_ALERT_COPY } from '../emails/jobAlert.copy';
+import { PROBLEM_REPORT_COPY } from '../emails/problemReport.copy';
 import type { DailyBrief } from '../contract';
 
 // Welcome emails through Resend's API. The sign-in codes themselves are still
@@ -105,7 +106,23 @@ export interface JobAlertEmail {
   idempotencyKey: string;
 }
 
+/** A client pressed "Send report" after an error only we can fix. Goes to the support address; replies go to the client. */
+export interface ProblemReportEmail {
+  to: string;
+  clientName: string;
+  clientEmail: string;
+  message: string;
+  page: string;
+  code: string;
+  status: number;
+  at: string;
+  browser: string;
+  note: string;
+  idempotencyKey: string;
+}
+
 export interface Mailer {
+  sendProblemReport(mail: ProblemReportEmail): Promise<void>;
   sendJobAlert(mail: JobAlertEmail): Promise<void>;
   sendAutomation(mail: AutomationEmail): Promise<void>;
   sendNotice(mail: NoticeEmail): Promise<void>;
@@ -126,8 +143,10 @@ export interface MailBranding {
   brandName: string;
   ownerName: string;
   ownerTitle: string;
-  /** Shown under Who to contact, and where replies to the email go. */
+  /** Internal address (daily brief, staff alerts). Never shown to clients or visitors. */
   contactEmail: string;
+  /** Shown under Who to contact, and where replies to the email go. Falls back to contactEmail. */
+  supportEmail?: string;
 }
 
 /** Resend's API endpoint. A vendor constant, the same in every environment. */
@@ -140,7 +159,7 @@ export function welcomeEmail(mail: WelcomeEmail, brand: MailBranding) {
     organizationName: mail.organizationName,
     ownerName: brand.ownerName,
     ownerTitle: brand.ownerTitle,
-    contactEmail: brand.contactEmail,
+    contactEmail: brand.supportEmail ?? brand.contactEmail,
     brandName: brand.brandName,
   };
   const c = WELCOME_COPY;
@@ -203,6 +222,35 @@ export function jobAlertEmail(mail: JobAlertEmail, brand: MailBranding) {
     footer: fill(c.footer, values),
   };
   return { subject: fill(c.subject, values), text: renderText(content), html: renderHtml(content) };
+}
+
+/** Subject, plain text and HTML of the problem report. Wording: src/emails/problemReport.copy.ts. */
+export function problemReportEmail(mail: ProblemReportEmail, brand: MailBranding) {
+  const c = PROBLEM_REPORT_COPY;
+  const clean = (s: string) => s.replace(/[\r\n]+/g, ' ').trim();
+  const values: Values = {
+    name: clean(mail.clientName) || 'A client',
+    email: clean(mail.clientEmail),
+    message: clean(mail.message),
+    page: clean(mail.page) || 'unknown',
+    code: mail.code ? `${clean(mail.code)} (${mail.status || 'no answer'})` : 'none',
+    at: clean(mail.at) || 'unknown',
+    browser: clean(mail.browser) || 'unknown',
+    note: mail.note.trim(),
+    brandName: brand.brandName,
+  };
+  const content: EmailContent = {
+    greeting: c.greeting,
+    intro: fill(c.intro, values),
+    sections: [
+      { heading: c.detailsHeading, body: fill(c.detailsBody, values) },
+      { heading: c.noteHeading, body: mail.note.trim() ? mail.note.trim() : c.noNote },
+      { heading: c.techHeading, body: fill(c.techBody, values) },
+    ],
+    button: { label: c.button, url: staffBase(brand) },
+    footer: fill(c.footer, values),
+  };
+  return { subject: fill(c.subject, values).slice(0, 150), text: renderText(content), html: renderHtml(content) };
 }
 
 /** Subject, plain text and HTML of the daily brief. Wording: src/emails/dailyBrief.copy.ts. */
@@ -354,10 +402,24 @@ export class ResendMailer implements Mailer {
         'Content-Type': 'application/json',
         'Idempotency-Key': mail.idempotencyKey,
       },
-      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.supportEmail ?? this.brand.contactEmail, subject, text, html }),
     });
     // Status only; never the address or the key.
     if (!res.ok) throw new Error(`welcome email failed: ${res.status}`);
+  }
+
+  async sendProblemReport(mail: ProblemReportEmail) {
+    const { subject, text, html } = problemReportEmail(mail, this.brand);
+    const res = await fetch(RESEND_EMAILS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': mail.idempotencyKey,
+      },
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: mail.clientEmail, subject, text, html }),
+    });
+    if (!res.ok) throw new Error(`problem report email failed: ${res.status}`);
   }
 
   async sendTeamAlert(mail: TeamAlertEmail) {
@@ -439,7 +501,7 @@ export class ResendMailer implements Mailer {
         'Content-Type': 'application/json',
         'Idempotency-Key': mail.idempotencyKey,
       },
-      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.supportEmail ?? this.brand.contactEmail, subject, text, html }),
     });
     if (!res.ok) throw new Error(`notice email failed: ${res.status}`);
   }
@@ -453,7 +515,7 @@ export class ResendMailer implements Mailer {
         'Content-Type': 'application/json',
         'Idempotency-Key': mail.idempotencyKey,
       },
-      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.supportEmail ?? this.brand.contactEmail, subject, text, html }),
     });
     if (!res.ok) throw new Error(`automation email failed: ${res.status}`);
   }

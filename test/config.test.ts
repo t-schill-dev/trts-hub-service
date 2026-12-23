@@ -11,16 +11,29 @@ import { AUTH_REQUESTS_PER_MINUTE, LEADS_PER_MINUTE } from '../src/policy';
 const wrangler = new URL('../wrangler.jsonc', import.meta.url);
 // Production's Supabase key is a Worker secret, never in this public file (see wrangler.jsonc).
 const SECRET_IN_PROD = ['SUPABASE_ANON_KEY'];
-const varsFor = (env: string) => (env === 'prod' ? ENV_VARS.filter((n) => !SECRET_IN_PROD.includes(n)) : ENV_VARS);
+const varsFor = (env: string) => (env === 'prod' ? ENV_VARS.filter((n) => !SECRET_IN_PROD.includes(n)) : env === 'uat' ? [...ENV_VARS, 'MAIL_ALIAS_OVERRIDE'] : ENV_VARS);
 const ENV_VARS = ['ENVIRONMENT', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'PORTAL_URL', 'HUB_URL', 'TURNSTILE_SIGNIN_SITE_KEY', 'MAIL_FROM', 'R2_ACCOUNT_ID', 'R2_FILES_BUCKET'];
 
 describe('config', () => {
+  it('builds the internal address from the mailbox name and domain', () => {
+    const site = checkSite({ brandName: 'B', ownerName: 'O', ownerTitle: 'T', contactMailbox: 'saige', mailDomain: 'studio.example' });
+    expect(site.contactEmail).toBe('saige@studio.example');
+  });
+
   it('reads and tidies the Worker variables and site details', () => {
     const cfg = loadConfig({ ...testEnv, PORTAL_URL: 'https://portal.example.test/' }, testSite);
     expect(cfg.portalUrl).toBe('https://portal.example.test');
     expect(cfg.hubUrl).toBe('https://hub.example.test');
-    expect(cfg.contactEmail).toBe('hello@studio.example');
+    expect(cfg.contactEmail).toBe('saige@studio.example');
     expect(cfg.environment).toBe('local');
+  });
+
+  it('uses a QA alias for the support and internal addresses outside prod, and refuses it on prod', () => {
+    const cfg = loadConfig({ ...testEnv, MAIL_ALIAS_OVERRIDE: 'QA@studio.example' }, testSite);
+    expect(cfg.contactEmail).toBe('qa@studio.example');
+    expect(cfg.supportEmail).toBe('qa@studio.example');
+    expect(() => loadConfig({ ...testEnv, ENVIRONMENT: 'prod', MAIL_ALIAS_OVERRIDE: 'qa@studio.example' }, testSite)).toThrow(new ConfigError('MAIL_ALIAS_OVERRIDE'));
+    expect(() => loadConfig({ ...testEnv, MAIL_ALIAS_OVERRIDE: 'nope' }, testSite)).toThrow(new ConfigError('MAIL_ALIAS_OVERRIDE'));
   });
 
   it('knows exactly four environments: local, dev, uat, prod', () => {
@@ -48,6 +61,7 @@ describe('config', () => {
     expect(Object.keys(vars).sort()).toEqual([...varsFor(name)].sort());
     const cfg = loadConfig({ ...vars, SUPABASE_SERVICE_KEY: 'x' });
     expect(cfg.environment).toBe(name);
+    if (name === 'uat') expect(cfg.supportEmail).toBe(vars.MAIL_ALIAS_OVERRIDE);
     expect(cfg.portalUrl.startsWith('https://')).toBe(true);
     expect(cfg.hubUrl).toMatch(/^https:\/\/hub(-qa)?\./);
     expect(cfg.portalUrl).toMatch(/^https:\/\/portal(-qa)?\./);

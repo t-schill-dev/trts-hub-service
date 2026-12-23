@@ -10,7 +10,7 @@ import type {
 import type { Bindings, Session } from '../src/env';
 import type { Db } from '../src/lib/db';
 import type { Storage } from '../src/lib/storage';
-import type { AutomationEmail, DailyBriefEmail, DecisionAlertEmail, JobAlertEmail, LeadAlertEmail, Mailer, NoticeEmail, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
+import type { AutomationEmail, DailyBriefEmail, DecisionAlertEmail, JobAlertEmail, LeadAlertEmail, Mailer, NoticeEmail, ProblemReportEmail, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
 
 export class FakeDirectory implements Directory {
   people: PersonRecord[] = [];
@@ -200,6 +200,11 @@ export class FakeMailer implements Mailer {
     if (this.failFor.has(mail.to)) throw new Error('resend down');
     this.sent.push(mail);
   }
+  problemReports: ProblemReportEmail[] = [];
+  async sendProblemReport(mail: ProblemReportEmail) {
+    if (this.failFor.has(mail.to)) throw new Error('resend down');
+    this.problemReports.push(mail);
+  }
   alerts: TeamAlertEmail[] = [];
   async sendTeamAlert(mail: TeamAlertEmail) {
     this.alerts.push(mail);
@@ -234,7 +239,7 @@ const noDb: Db = {
 };
 
 /** Business details for tests (same shape as config/site.json). */
-export const testSite = { brandName: 'Example Studio', ownerName: 'Robin Vale', ownerTitle: 'Founder', contactEmail: 'hello@studio.example' };
+export const testSite = { brandName: 'Example Studio', ownerName: 'Robin Vale', ownerTitle: 'Founder', contactEmail: 'saige@studio.example' };
 
 /** Worker variables for tests (same names as wrangler.jsonc "vars"). */
 export const testEnv: Bindings = {
