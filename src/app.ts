@@ -26,6 +26,7 @@ import { approvalsExportRoutes } from './routes/approvalsExport';
 import { reportRoutes } from './routes/reports';
 import { marketingRoutes } from './routes/marketing';
 import { notificationRoutes } from './routes/notifications';
+import { problemReportRoutes } from './routes/problemReport';
 import { inboxRoutes } from './routes/inbox';
 import { weeklyUpdateRoutes } from './routes/weeklyUpdates';
 import { crmRoutes } from './routes/crm';
@@ -152,6 +153,7 @@ export function createApp(getDeps: (env: Bindings) => Deps) {
   protectedApi.route('/admin', outreachRoutes.admin);
   protectedApi.route('/admin', connectorAdminRoutes);
   protectedApi.route('/me', notificationRoutes.client);
+  protectedApi.route('/me', problemReportRoutes.client);
   protectedApi.route('/admin', notificationRoutes.admin);
   protectedApi.route('/admin', inboxRoutes.admin);
   protectedApi.route('/admin', approvalsExportRoutes.admin);

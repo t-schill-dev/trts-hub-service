@@ -10,7 +10,7 @@ import type {
 import type { Bindings, Session } from '../src/env';
 import type { Db } from '../src/lib/db';
 import type { Storage } from '../src/lib/storage';
-import type { AutomationEmail, DailyBriefEmail, DecisionAlertEmail, JobAlertEmail, LeadAlertEmail, Mailer, NoticeEmail, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
+import type { AutomationEmail, DailyBriefEmail, DecisionAlertEmail, JobAlertEmail, LeadAlertEmail, Mailer, NoticeEmail, ProblemReportEmail, TeamAlertEmail, WelcomeEmail } from '../src/lib/mailer';
 
 export class FakeDirectory implements Directory {
   people: PersonRecord[] = [];
@@ -199,6 +199,11 @@ export class FakeMailer implements Mailer {
   async sendWelcome(mail: WelcomeEmail) {
     if (this.failFor.has(mail.to)) throw new Error('resend down');
     this.sent.push(mail);
+  }
+  problemReports: ProblemReportEmail[] = [];
+  async sendProblemReport(mail: ProblemReportEmail) {
+    if (this.failFor.has(mail.to)) throw new Error('resend down');
+    this.problemReports.push(mail);
   }
   alerts: TeamAlertEmail[] = [];
   async sendTeamAlert(mail: TeamAlertEmail) {

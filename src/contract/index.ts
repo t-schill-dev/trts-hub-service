@@ -1665,6 +1665,21 @@ export const notificationRecord = z.object({
 export const notificationsResponse = z.object({ unread: z.number().int(), items: z.array(notificationRecord) });
 /** POST /me/notifications/read: one notification, or all of them when no id is given. */
 export const readNotificationsRequest = z.object({ notificationId: z.string().uuid().optional() });
+/** POST /me/problem-report: a client sends the details of a problem only we can fix. Nothing here is a secret: no cookie, no address. */
+export const problemReportRequest = z.object({
+  /** What the client saw on screen. */
+  message: z.string().trim().min(1).max(300),
+  /** The path of the page ("/files"), never a full address. */
+  page: z.string().trim().max(200).default(''),
+  /** The error code and HTTP status, if there was one. */
+  code: z.string().trim().max(80).default(''),
+  status: z.number().int().min(0).max(599).default(0),
+  /** When it happened on the client's device (ISO time). */
+  at: z.string().trim().max(40).default(''),
+  browser: z.string().trim().max(300).default(''),
+  /** What the client was doing, in their words. Optional. */
+  note: z.string().trim().max(1000).default(''),
+});
 export const remindersSetting = z.object({ remindersOn: z.boolean() });
 export const setRemindersRequest = z.object({ on: z.boolean() });
 export const overdueItem = z.object({
