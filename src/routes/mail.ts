@@ -22,6 +22,7 @@ admin.use('/email/rules/*', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/sync', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/send', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/signatures', requireAdmin, requireAal2, requireOwner);
+admin.use('/email/signatures/*', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/templates', requireAdmin, requireAal2, requireOwner);
 admin.use('/email/templates/*', requireAdmin, requireAal2, requireOwner);
 
@@ -119,6 +120,16 @@ admin.post(
 admin.get(
   '/email/signatures',
   handle(async (c) => send(c, api.mailSignaturesResponse, await rpc(c, 'admin_mail_signatures'))),
+);
+
+admin.put(
+  '/email/signatures/:key',
+  handle(async (c) => {
+    const body = api.saveMailSignatureRequest.safeParse(await c.req.json().catch(() => null));
+    const key = c.req.param('key') ?? '';
+    if (!body.success || !/^[a-z][a-z0-9_]{0,29}$/.test(key)) return c.json({ error: 'invalid_input' }, 400);
+    return send(c, api.saveMailSignatureResponse, await rpc(c, 'admin_mail_signature_save', { ...body.data, key }));
+  }),
 );
 
 admin.post(
