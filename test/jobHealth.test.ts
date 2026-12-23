@@ -145,7 +145,7 @@ describe('the daily email', () => {
   });
 
   it('is plain, short and names the job; no client wording, no red', () => {
-    const m = jobAlertEmail({ to: 'o@x.test', job: 'automations', reason: 'invalid_input', failuresInRow: 3, idempotencyKey: 'k' }, { portalUrl: 'https://portal.test', hubUrl: 'https://hub.test', brandName: 'TRTS', ownerName: 'Saige', ownerTitle: 'Founder', contactEmail: 'hello@x.test' } as never);
+    const m = jobAlertEmail({ to: 'o@x.test', job: 'automations', reason: 'invalid_input', failuresInRow: 3, idempotencyKey: 'k' }, { portalUrl: 'https://portal.test', hubUrl: 'https://hub.test', brandName: 'TRTS', ownerName: 'Saige', ownerTitle: 'Founder', contactEmail: 'saige@x.test' } as never);
     expect(m.subject).toBe('A scheduled job needs a look: Automations');
     expect(m.text).toContain('Reason: invalid_input. Failed runs in a row: 3.');
     expect(m.text).toContain('https://hub.test/admin/today');

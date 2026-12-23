@@ -78,7 +78,7 @@ describe('evaluateRule (pure)', () => {
 });
 
 describe('the email', () => {
-  const brand = { portalUrl: 'https://portal.example.test', brandName: 'Example Studio', ownerName: 'Robin Vale', ownerTitle: 'Founder', contactEmail: 'hello@studio.example' };
+  const brand = { portalUrl: 'https://portal.example.test', brandName: 'Example Studio', ownerName: 'Robin Vale', ownerTitle: 'Founder', contactEmail: 'saige@studio.example' };
   it('fills the template, escapes the HTML and always ends with the opt-out line', () => {
     const m = automationEmail({ to: 'a@b.example', toName: 'Dana Reyes', organizationName: 'Harbor <b>Health</b>', subject: 'Hi {firstName}\nBcc: x', body: 'Hello {firstName},\n\nAbout {organization} {unknown}.\n\n{ownerName}', idempotencyKey: 'k' }, brand);
     expect(m.subject).toBe('Hi Dana Bcc: x');

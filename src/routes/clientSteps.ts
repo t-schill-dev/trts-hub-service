@@ -31,7 +31,7 @@ clientStepsRoutes.get(
       waitingOnApprover: [],
       waitingOnOwner: [],
       ...r,
-      contact: { name: site.ownerName, title: site.ownerTitle, email: site.contactEmail },
+      contact: { name: site.ownerName, title: site.ownerTitle, email: site.supportEmail ?? site.contactEmail },
     });
   }),
 );

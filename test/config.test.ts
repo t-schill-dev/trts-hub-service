@@ -15,11 +15,16 @@ const varsFor = (env: string) => (env === 'prod' ? ENV_VARS.filter((n) => !SECRE
 const ENV_VARS = ['ENVIRONMENT', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'PORTAL_URL', 'HUB_URL', 'TURNSTILE_SIGNIN_SITE_KEY', 'MAIL_FROM', 'R2_ACCOUNT_ID', 'R2_FILES_BUCKET'];
 
 describe('config', () => {
+  it('builds the internal address from the mailbox name and domain', () => {
+    const site = checkSite({ brandName: 'B', ownerName: 'O', ownerTitle: 'T', contactMailbox: 'saige', mailDomain: 'studio.example' });
+    expect(site.contactEmail).toBe('saige@studio.example');
+  });
+
   it('reads and tidies the Worker variables and site details', () => {
     const cfg = loadConfig({ ...testEnv, PORTAL_URL: 'https://portal.example.test/' }, testSite);
     expect(cfg.portalUrl).toBe('https://portal.example.test');
     expect(cfg.hubUrl).toBe('https://hub.example.test');
-    expect(cfg.contactEmail).toBe('hello@studio.example');
+    expect(cfg.contactEmail).toBe('saige@studio.example');
     expect(cfg.environment).toBe('local');
   });
 

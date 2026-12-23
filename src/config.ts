@@ -71,7 +71,14 @@ export function checkSite(s: unknown): SiteInfo {
   for (const k of ['brandName', 'ownerName', 'ownerTitle'] as const) {
     if (typeof o[k] !== 'string' || !(o[k] as string).trim()) throw new ConfigError(`site.json ${k}`);
   }
-  if (typeof o.contactEmail !== 'string' || !EMAIL_PATTERN.test(o.contactEmail.trim())) {
+  // The internal address is built from the mailbox name and the mail domain, so the full address is never written in the repo.
+  const contactEmail =
+    typeof o.contactEmail === 'string'
+      ? o.contactEmail
+      : typeof o.contactMailbox === 'string' && typeof o.mailDomain === 'string'
+        ? `${o.contactMailbox.trim()}@${o.mailDomain.trim()}`
+        : '';
+  if (!EMAIL_PATTERN.test(contactEmail.trim())) {
     throw new ConfigError('site.json contactEmail');
   }
   if (o.supportEmail !== undefined && (typeof o.supportEmail !== 'string' || !EMAIL_PATTERN.test(o.supportEmail.trim()))) {
@@ -82,7 +89,7 @@ export function checkSite(s: unknown): SiteInfo {
     brandName: (o.brandName as string).trim(),
     ownerName: (o.ownerName as string).trim(),
     ownerTitle: (o.ownerTitle as string).trim(),
-    contactEmail: o.contactEmail.trim().toLowerCase(),
+    contactEmail: contactEmail.trim().toLowerCase(),
   };
 }
 
