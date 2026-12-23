@@ -2293,6 +2293,10 @@ export const mailRulesResponse = z.object({
 });
 export type MailRuleRequest = z.input<typeof mailRuleRequest>;
 export type MailAction = z.output<typeof mailAction>;
+/** POST /admin/email/connection (owner): connect or disconnect the hub's use of the mailbox. */
+export const mailConnectionRequest = z.object({ enabled: z.boolean() });
+export const mailConnectionResponse = z.object({ ok: z.literal(true), enabled: z.boolean() });
+
 /** POST /admin/email/send: one message from the mailbox. A reply names the conversation it answers. */
 const mailAddress = z.string().trim().toLowerCase().max(320).regex(/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/);
 export const mailSendRequest = z.object({

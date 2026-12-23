@@ -2,7 +2,7 @@ import { claudeWriter } from './lib/outreach';
 import { anthropicClient } from './lib/aiStart';
 import { createApp, type Deps } from './app';
 import type { Bindings } from './env';
-import { resolveGmail } from './lib/gmailOauth';
+import { activeGmail } from './lib/gmailOauth';
 import { runTeamAlerts } from './lib/teamAlerts';
 import { loadConfig } from './config';
 import { SupabaseRestDirectory } from './lib/directory';
@@ -71,7 +71,7 @@ export default {
         { key: 'team_alerts', run: () => runTeamAlerts(deps) },
         { key: 'file_expiry', run: () => runFileExpiry(deps) },
         // Reads new mail from the Workspace mailbox into the hub (read-only). Idle where no GMAIL binding exists.
-        { key: 'mail_sync', run: () => runMailSync(deps.db, resolveGmail(env), deps.now()) },
+        { key: 'mail_sync', run: async () => runMailSync(deps.db, await activeGmail(env, deps.db), deps.now()) },
         { key: 'notification_emails', run: () => runNotificationEmails(deps) },
         { key: 'reminders', run: () => runReminders(deps) },
         { key: 'automations', run: () => runAutomations(deps) },

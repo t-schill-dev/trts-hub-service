@@ -83,6 +83,20 @@ describe('POST /email/send', () => {
   });
   const post = (body: unknown, h = asOwner) => ctx.post('/api/admin/email/send', body, h);
 
+  it('the owner switch disconnects and reconnects the mailbox (migration 0122)', async () => {
+    const conn = (enabled: boolean, h = asOwner) => ctx.post('/api/admin/email/connection', { enabled }, h);
+    expect((await ctx.call('/api/admin/email/connection', { headers: asOwner })).status).toBe(200);
+    expect((await conn(false, asAssistant)).status).toBe(403);
+    expect((await conn(false)).status).toBe(200);
+    const off = await ctx.call('/api/admin/email/connection', { headers: asOwner });
+    expect(off.status).toBe(503);
+    expect(await off.json()).toMatchObject({ connected: false, available: true, paused: true });
+    expect((await post({ to: ['a@x.test'], subject: 'Hi', body: 'x' })).status).toBe(503);
+    expect(sends).toHaveLength(0);
+    expect((await conn(true)).status).toBe(200);
+    expect((await ctx.call('/api/admin/email/connection', { headers: asOwner })).status).toBe(200);
+    expect((await post({ to: ['a@x.test'], subject: 'Hi', body: 'x' })).status).toBe(200);
+  });
   it('sends a new message from the mailbox, owner only', async () => {
     expect((await post({ to: ['jordan@camp.example'], subject: 'Hi', body: 'Hello' })).status).toBe(200);
     expect(decodeRaw(sends[0]!.raw)).toContain(`From: ${MAILBOX}\r\nTo: jordan@camp.example\r\nSubject: Hi`);

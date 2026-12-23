@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { resolveGmail } from '../lib/gmailOauth';
+import { activeGmail } from '../lib/gmailOauth';
 import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { handle, nowIso, send, type Ctx } from '../lib/http';
@@ -76,7 +76,7 @@ export const SEND_CAP = 50;
 admin.post(
   '/email/send',
   handle(async (c) => {
-    const gmail = resolveGmail(c.env);
+    const gmail = await activeGmail(c.env, c.get('deps').db);
     if (!gmail) return c.json({ error: 'not_configured' }, 503);
     const body = api.mailSendRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'invalid_input' }, 400);
@@ -124,7 +124,7 @@ admin.get(
 admin.post(
   '/email/sync',
   handle(async (c) => {
-    const gmail = resolveGmail(c.env);
+    const gmail = await activeGmail(c.env, c.get('deps').db);
     if (!gmail) return c.json({ error: 'not_configured' }, 503);
     try {
       const r = await syncMail(c.get('deps').db, gmail, c.get('deps').now());
@@ -138,7 +138,7 @@ admin.post(
 admin.post(
   '/email/threads/:id/action',
   handle(async (c) => {
-    const gmail = resolveGmail(c.env);
+    const gmail = await activeGmail(c.env, c.get('deps').db);
     if (!gmail) return c.json({ error: 'not_configured' }, 503);
     const body = api.mailActionRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'invalid_input' }, 400);
@@ -169,7 +169,7 @@ admin.get(
 admin.post(
   '/email/labels',
   handle(async (c) => {
-    const gmail = resolveGmail(c.env);
+    const gmail = await activeGmail(c.env, c.get('deps').db);
     if (!gmail) return c.json({ error: 'not_configured' }, 503);
     const body = api.mailCreateLabelRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'invalid_input' }, 400);
@@ -187,7 +187,7 @@ admin.post(
 admin.delete(
   '/email/labels/:id',
   handle(async (c) => {
-    const gmail = resolveGmail(c.env);
+    const gmail = await activeGmail(c.env, c.get('deps').db);
     if (!gmail) return c.json({ error: 'not_configured' }, 503);
     const id = (c.req.param('id') ?? '').slice(0, 64);
     try {
@@ -204,7 +204,7 @@ admin.delete(
 admin.post(
   '/email/threads/:id/label',
   handle(async (c) => {
-    const gmail = resolveGmail(c.env);
+    const gmail = await activeGmail(c.env, c.get('deps').db);
     if (!gmail) return c.json({ error: 'not_configured' }, 503);
     const body = api.mailThreadLabelRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'invalid_input' }, 400);
@@ -276,7 +276,7 @@ admin.delete(
 admin.get(
   '/email/threads/:id/html',
   handle(async (c) => {
-    const gmail = resolveGmail(c.env);
+    const gmail = await activeGmail(c.env, c.get('deps').db);
     if (!gmail) return c.json({ error: 'not_configured' }, 503);
     const threadId = (c.req.param('id') ?? '').slice(0, 64);
     await rpc(c, 'admin_mail_thread', { threadId });
