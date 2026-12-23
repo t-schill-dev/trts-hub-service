@@ -631,7 +631,7 @@ export type ClientSteps = z.output<typeof clientStepsResponse>;
 
 // ----------------------------------------------------------------- CRM (Phase 1)
 export const CRM_STAGES = [
-  'to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent',
+  'to_contact', 'contacted', 'meeting_scheduled', 'no_show', 'in_conversation', 'proposal_sent',
   'won', 'nurture', 'lost', 'rfp_applied', 'rfp_expired',
 ] as const;
 export const LIFECYCLES = ['lead', 'client', 'past_client'] as const;
@@ -1828,7 +1828,7 @@ export const AUTOMATION_ACTIONS = ['send_email', 'create_task', 'notify_owner', 
 export const changeStageConfig = z.object({ phase: z.literal('project') });
 export const addStepsConfig = z.object({ templateId: id });
 export const automationActionConfig = z.union([changeStageConfig, addStepsConfig, z.object({})]);
-export const AUTOMATION_STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost'] as const;
+export const AUTOMATION_STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'no_show', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost'] as const;
 
 export const automationRule = z.object({
   id,
@@ -2293,6 +2293,10 @@ export const mailRulesResponse = z.object({
 });
 export type MailRuleRequest = z.input<typeof mailRuleRequest>;
 export type MailAction = z.output<typeof mailAction>;
+/** POST /admin/email/connection (owner): connect or disconnect the hub's use of the mailbox. */
+export const mailConnectionRequest = z.object({ enabled: z.boolean() });
+export const mailConnectionResponse = z.object({ ok: z.literal(true), enabled: z.boolean() });
+
 /** POST /admin/email/send: one message from the mailbox. A reply names the conversation it answers. */
 const mailAddress = z.string().trim().toLowerCase().max(320).regex(/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/);
 export const mailSendRequest = z.object({
@@ -2403,6 +2407,13 @@ export const saveMailTemplateResponse = z.object({ id });
 export const mailSignature = z.object({ key: z.string(), name: z.string(), html: z.string(), plain: z.string() });
 export type MailSignature = z.output<typeof mailSignature>;
 export const mailSignaturesResponse = z.object({ signatures: z.array(mailSignature) });
+export const saveMailSignatureRequest = z.object({
+  name: z.string().trim().min(1).max(60),
+  html: z.string().min(1).max(8000),
+  plain: z.string().min(1).max(2000),
+});
+export type SaveMailSignatureRequest = z.input<typeof saveMailSignatureRequest>;
+export const saveMailSignatureResponse = z.object({ key: z.string() });
 // ---- Draft edits and AI help on a draft (migration 0116). Nothing here sends an email. ----
 export const updateDraftRequest = z.object({ subject: z.string().max(200).default(''), body: z.string().trim().min(1).max(8000) });
 export type UpdateDraftRequest = z.input<typeof updateDraftRequest>;

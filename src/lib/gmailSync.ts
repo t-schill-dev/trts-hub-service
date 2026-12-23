@@ -300,6 +300,32 @@ export function htmlOf(m: GmailMessage): string | null {
   return out.html.length ? out.html.join('\n').slice(0, 400_000) : null;
 }
 
+/**
+ * Like htmlOf, but also reads an HTML part that Gmail did not put inline. Gmail leaves bigger parts out of the message and
+ * hands back an attachmentId instead (marketing and notification mail is often like this), so those are fetched here.
+ */
+export async function htmlOfFull(g: GmailFetcher, m: GmailMessage): Promise<string | null> {
+  const inline = htmlOf(m);
+  if (inline) return inline;
+  const ids: string[] = [];
+  const walk = (part: Part | undefined) => {
+    if (!part) return;
+    if (!part.filename && part.mimeType === 'text/html' && !part.body?.data && part.body?.attachmentId) ids.push(part.body.attachmentId);
+    for (const p of part.parts ?? []) walk(p);
+  };
+  walk(m.payload);
+  const out: string[] = [];
+  for (const id of ids.slice(0, 4)) {
+    try {
+      const r = await get<{ data?: string }>(g, `/messages/${encodeURIComponent(m.id)}/attachments/${encodeURIComponent(id)}`);
+      if (r.data) out.push(b64(r.data));
+    } catch {
+      /* the plain text stays */
+    }
+  }
+  return out.length ? out.join('\n').slice(0, 400_000) : null;
+}
+
 /** "Name <a@b.c>" or "a@b.c" into a name and an address. */
 export function parseAddress(value: string): { name: string; email: string } {
   const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(value);

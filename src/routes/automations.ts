@@ -19,6 +19,7 @@ admin.use('/follow-up-timing/*', requireAdmin, requireAal2);
 admin.use('/organizations/:id/follow-up', requireAdmin, requireAal2);
 admin.use('/organizations/:id/follow-up/*', requireAdmin, requireAal2);
 admin.use('/organizations/:id/call-missed', requireAdmin, requireAal2);
+admin.use('/bookings/:uid/no-show', requireAdmin, requireAal2);
 const rpc = (c: Ctx, name: string, args: Record<string, unknown> = {}) =>
   c.get('deps').db.rpc<unknown>(name, { adminId: c.get('admin')!.id, ...args, now: nowIso(c) });
 const screen = (c: Ctx, name: string, args: Record<string, unknown> = {}, status: 200 | 201 = 200) => async () => send(c, api.automationsResponse, await rpc(c, name, args), status);
@@ -117,5 +118,7 @@ admin.delete(
 );
 admin.delete('/organizations/:id/follow-up', requireOwner, handle(async (c) => send(c, api.contactFollowUpCard, await rpc(c, 'admin_reset_contact_follow_up', { organizationId: pathId(c) }))));
 admin.post('/organizations/:id/call-missed', requireOwner, handle(async (c) => send(c, api.callMissedResponse, await rpc(c, 'admin_mark_call_missed', { organizationId: pathId(c) }))));
+// "No show" on one booked call: note, follow-up task and the call_missed event for the rebooking rule (owner only).
+admin.post('/bookings/:uid/no-show', requireOwner, handle(async (c) => send(c, api.callMissedResponse, await rpc(c, 'admin_mark_booking_no_show', { uid: c.req.param('uid') }))));
 
 export const automationRoutes = { admin };

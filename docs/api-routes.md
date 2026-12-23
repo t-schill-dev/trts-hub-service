@@ -299,6 +299,7 @@ Total: 282 routes.
 | POST | `/api/admin/organizations/:id/actions` | Staff (second step) | actions.ts |
 | POST | `/api/admin/organizations/:id/archive` | Staff (second step) | adminConsole.ts |
 | POST | `/api/admin/organizations/:id/call-missed` | Staff (second step) | automations.ts |
+| POST | `/api/admin/bookings/:uid/no-show` | Staff (second step), owner only | automations.ts |
 | POST | `/api/admin/organizations/:id/delete` | Staff (second step) | adminConsole.ts |
 | POST | `/api/admin/organizations/:id/dismiss-duplicate` | Staff (second step) | crm.ts |
 | POST | `/api/admin/organizations/:id/do-not-contact` | Staff (second step) | automations.ts |

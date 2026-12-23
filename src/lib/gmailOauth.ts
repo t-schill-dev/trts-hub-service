@@ -69,3 +69,17 @@ export function resolveGmail(env: Bindings): GmailFetcher | undefined {
 export function resetGmailTokenCache(): void {
   cache.clear();
 }
+
+/** Like resolveGmail, but undefined while the owner has the mail connection switched off (migration 0122). */
+export async function activeGmail(env: Bindings, db: { rpc<T = unknown>(name: string, args?: Record<string, unknown>): Promise<T> }): Promise<GmailFetcher | undefined> {
+  const gmail = resolveGmail(env);
+  if (!gmail) return undefined;
+  try {
+    const s = (await db.rpc('mail_sync_state_get', {})) as { paused?: boolean } | null;
+    if (s?.paused) return undefined;
+  } catch {
+    // Fail closed: if the switch cannot be read, treat mail as off.
+    return undefined;
+  }
+  return gmail;
+}
