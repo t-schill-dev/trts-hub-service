@@ -697,6 +697,22 @@ describe('Settings > Follow-up timing', () => {
     expect(mailer.automations[0]!.body).toContain('https://cal.com/saige-schill/discovery-call?source=email');
   });
 
+  it('"No show" moves a Call booked deal back to Contacted, unless another call is still booked', async () => {
+    const a = await contact('Harbor');
+    const b2 = await contact('Beacon');
+    await pg.query(`update portal.crm_deals set stage = 'meeting_scheduled' where id in ($1, $2)`, [a.deal, b2.deal]);
+    ctx.advance(TUE.getTime() - ctx.now().getTime());
+    await book(a.org, 'sa1', at(-HOUR));
+    await book(b2.org, 'sb1', at(-HOUR));
+    await book(b2.org, 'sb2', at(2 * DAY)); // Beacon has a later call
+    expect((await ctx.post('/api/admin/bookings/sa1/no-show', {}, admin)).status).toBe(200);
+    expect((await ctx.post('/api/admin/bookings/sb1/no-show', {}, admin)).status).toBe(200);
+    const stage = async (d: string) => (await pg.query<{ stage: string }>(`select stage from portal.crm_deals where id = $1`, [d])).rows[0]!.stage;
+    expect(await stage(a.deal)).toBe('contacted');
+    expect(await stage(b2.deal)).toBe('meeting_scheduled');
+    expect((await pg.query(`select title from portal.crm_timeline where title = 'Stage: Call booked to Contacted (no show)'`)).rows).toHaveLength(1);
+  });
+
   describe('a deal that goes quiet', () => {
     const qualified = (deal: string) => pg.query(`update portal.crm_deals set stage = 'in_conversation' where id = $1`, [deal]);
     const tasks = async () => (await pg.query<{ title: string }>(`select title from portal.crm_tasks where title not like 'Review the welcome draft%' order by id`)).rows.map((r) => r.title);
