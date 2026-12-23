@@ -131,6 +131,17 @@ describe('step actions', () => {
     expect(mine.actions[0]).toMatchObject({ status: 'done', stepId });
   });
 
+  it('deleting a client also removes its actions, including one tied to a step', async () => {
+    const { organizationId, stepId } = await addClient('Harbor Health', harbor);
+    expect((await ctx.post(`/api/admin/steps/${stepId}/action`, {}, admin)).status).toBe(201);
+    expect((await send(organizationId, { kind: 'documents', title: 'Send your course material' })).status).toBe(201);
+    const done = await ctx.post(`/api/admin/clients/${organizationId}/delete`, { name: 'Harbor Health', totpCode: '123456' }, admin);
+    expect(done.status).toBe(200);
+    const n = async (t: string) => (await pg.query<{ n: number }>(`select count(*)::int as n from portal.${t} where organization_id = $1`, [organizationId])).rows[0]!.n;
+    expect(await n('actions')).toBe(0);
+    expect((await pg.query<{ n: number }>(`select count(*)::int as n from portal.organizations where id = $1`, [organizationId])).rows[0]!.n).toBe(0);
+  });
+
   it('a deposit invoice step can be sent without a link (the invoice is a file), other link steps cannot', async () => {
     const { stepId } = await addClient('Harbor Health', harbor);
     await pg.query(`update portal.steps set link = null where id = $1`, [stepId]);
