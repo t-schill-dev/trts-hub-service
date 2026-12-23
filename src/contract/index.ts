@@ -2407,6 +2407,13 @@ export const saveMailTemplateResponse = z.object({ id });
 export const mailSignature = z.object({ key: z.string(), name: z.string(), html: z.string(), plain: z.string() });
 export type MailSignature = z.output<typeof mailSignature>;
 export const mailSignaturesResponse = z.object({ signatures: z.array(mailSignature) });
+export const saveMailSignatureRequest = z.object({
+  name: z.string().trim().min(1).max(60),
+  html: z.string().min(1).max(8000),
+  plain: z.string().min(1).max(2000),
+});
+export type SaveMailSignatureRequest = z.input<typeof saveMailSignatureRequest>;
+export const saveMailSignatureResponse = z.object({ key: z.string() });
 // ---- Draft edits and AI help on a draft (migration 0116). Nothing here sends an email. ----
 export const updateDraftRequest = z.object({ subject: z.string().max(200).default(''), body: z.string().trim().min(1).max(8000) });
 export type UpdateDraftRequest = z.input<typeof updateDraftRequest>;
