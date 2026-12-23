@@ -142,7 +142,13 @@ authRoutes.post('/sign-out', async (c) => {
     const person = await directory.findActivePersonByAuthUser(session.authUserId);
     const admin = person ? null : await directory.findActiveAdminByAuthUser(session.authUserId);
     if (person) await directory.log('signed_out', { personId: person.id, organizationId: person.organizationId });
-    else if (admin) await directory.log('signed_out', { adminId: admin.id });
+    else if (admin) {
+      await directory.log('signed_out', { adminId: admin.id });
+      // Everywhere except prod, the mailbox switch goes back to off at sign-out (the owner turns it on when testing).
+      if (c.env.ENVIRONMENT !== 'prod' && (admin.role ?? 'owner') === 'owner') {
+        await c.get('deps').db.rpc('admin_mail_connection_set', { adminId: admin.id, paused: true, now: c.get('deps').now().toISOString() }).catch(() => undefined);
+      }
+    }
   }
   clearSessionCookies(c);
   return c.json({ ok: true });
