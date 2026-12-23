@@ -30,7 +30,7 @@ describe('email connection check', () => {
       },
     });
     const r = await ctx.call('/api/admin/email/connection', { headers: as() });
-    expect(await r.json()).toEqual({ connected: true, mailbox: 'hello@x.test', messagesTotal: 7 });
+    expect(await r.json()).toEqual({ connected: true, available: true, mailbox: 'hello@x.test', messagesTotal: 7 });
     expect(seen).toEqual(['https://gmail.googleapis.com/gmail/v1/users/me/profile']);
   });
   it('answers 502 when Google refuses', async () => {
