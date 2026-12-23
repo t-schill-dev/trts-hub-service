@@ -631,7 +631,7 @@ export type ClientSteps = z.output<typeof clientStepsResponse>;
 
 // ----------------------------------------------------------------- CRM (Phase 1)
 export const CRM_STAGES = [
-  'to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent',
+  'to_contact', 'contacted', 'meeting_scheduled', 'no_show', 'in_conversation', 'proposal_sent',
   'won', 'nurture', 'lost', 'rfp_applied', 'rfp_expired',
 ] as const;
 export const LIFECYCLES = ['lead', 'client', 'past_client'] as const;
@@ -1828,7 +1828,7 @@ export const AUTOMATION_ACTIONS = ['send_email', 'create_task', 'notify_owner', 
 export const changeStageConfig = z.object({ phase: z.literal('project') });
 export const addStepsConfig = z.object({ templateId: id });
 export const automationActionConfig = z.union([changeStageConfig, addStepsConfig, z.object({})]);
-export const AUTOMATION_STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost'] as const;
+export const AUTOMATION_STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'no_show', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost'] as const;
 
 export const automationRule = z.object({
   id,

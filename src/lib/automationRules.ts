@@ -4,7 +4,7 @@
 
 export const TRIGGERS = ['lead_stage', 'call_booked', 'proposal_sent', 'step_done', 'deliverable_approved', 'project_closed', 'invoice_sent', 'invoice_paid', 'call_cancelled', 'call_missed', 'deal_quiet', 'file_uploaded', 'step_overdue', 'client_message', 'stage_completed'] as const;
 export const ACTIONS = ['send_email', 'create_task', 'notify_owner', 'change_stage', 'add_steps_from_template'] as const;
-export const STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost'] as const;
+export const STAGES = ['to_contact', 'contacted', 'meeting_scheduled', 'no_show', 'in_conversation', 'proposal_sent', 'won', 'nurture', 'lost'] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 export type Action = (typeof ACTIONS)[number];
 
