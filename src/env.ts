@@ -72,6 +72,8 @@ export interface Bindings {
   TURNSTILE_SIGNIN_SECRET?: string;
   /** Sender of welcome emails, on the domain verified in Resend. */
   MAIL_FROM: string;
+  /** Optional, never on prod. A QA alias that replaces the support and internal addresses, so QA mail can be filtered. */
+  MAIL_ALIAS_OVERRIDE?: string;
   /** Cloudflare account that owns the R2 buckets, and the private bucket for client files. */
   R2_ACCOUNT_ID: string;
   R2_FILES_BUCKET: string;
