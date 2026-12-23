@@ -143,9 +143,9 @@ export interface MailBranding {
   brandName: string;
   ownerName: string;
   ownerTitle: string;
-  /** Where replies to the email go. Internal: never shown to clients or visitors. */
+  /** Internal address (daily brief, staff alerts). Never shown to clients or visitors. */
   contactEmail: string;
-  /** Shown under Who to contact. Falls back to contactEmail when absent. */
+  /** Shown under Who to contact, and where replies to the email go. Falls back to contactEmail. */
   supportEmail?: string;
 }
 
@@ -402,7 +402,7 @@ export class ResendMailer implements Mailer {
         'Content-Type': 'application/json',
         'Idempotency-Key': mail.idempotencyKey,
       },
-      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.supportEmail ?? this.brand.contactEmail, subject, text, html }),
     });
     // Status only; never the address or the key.
     if (!res.ok) throw new Error(`welcome email failed: ${res.status}`);
@@ -501,7 +501,7 @@ export class ResendMailer implements Mailer {
         'Content-Type': 'application/json',
         'Idempotency-Key': mail.idempotencyKey,
       },
-      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.supportEmail ?? this.brand.contactEmail, subject, text, html }),
     });
     if (!res.ok) throw new Error(`notice email failed: ${res.status}`);
   }
@@ -515,7 +515,7 @@ export class ResendMailer implements Mailer {
         'Content-Type': 'application/json',
         'Idempotency-Key': mail.idempotencyKey,
       },
-      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.contactEmail, subject, text, html }),
+      body: JSON.stringify({ from: this.from, to: [mail.to], reply_to: this.brand.supportEmail ?? this.brand.contactEmail, subject, text, html }),
     });
     if (!res.ok) throw new Error(`automation email failed: ${res.status}`);
   }
