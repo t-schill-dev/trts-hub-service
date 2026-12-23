@@ -26,6 +26,8 @@ export interface SiteInfo {
   ownerName: string;
   ownerTitle: string;
   contactEmail: string;
+  /** Where problem reports from clients go (an alias). Falls back to contactEmail. */
+  supportEmail?: string;
 }
 
 export interface PortalConfig extends SiteInfo {
@@ -72,7 +74,11 @@ export function checkSite(s: unknown): SiteInfo {
   if (typeof o.contactEmail !== 'string' || !EMAIL_PATTERN.test(o.contactEmail.trim())) {
     throw new ConfigError('site.json contactEmail');
   }
+  if (o.supportEmail !== undefined && (typeof o.supportEmail !== 'string' || !EMAIL_PATTERN.test(o.supportEmail.trim()))) {
+    throw new ConfigError('site.json supportEmail');
+  }
   return {
+    ...(typeof o.supportEmail === 'string' ? { supportEmail: o.supportEmail.trim().toLowerCase() } : {}),
     brandName: (o.brandName as string).trim(),
     ownerName: (o.ownerName as string).trim(),
     ownerTitle: (o.ownerTitle as string).trim(),
