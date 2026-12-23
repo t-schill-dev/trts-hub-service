@@ -4,7 +4,7 @@ import type { AppEnv } from '../app';
 import { requireAal2, requireAdmin, requireOwner } from '../middleware';
 import { handle, nowIso, send, type Ctx } from '../lib/http';
 import { textToHtml } from '../lib/mailText';
-import { createLabel, deleteLabel, GmailHttpError, htmlOf, type GmailMessage, MAIL_ACTIONS, modifyThread, modifyThreadLabels, replyHeaders, sendMail, syncMail, UnsafeHeader } from '../lib/gmailSync';
+import { createLabel, deleteLabel, GmailHttpError, htmlOfFull, type GmailMessage, MAIL_ACTIONS, modifyThread, modifyThreadLabels, replyHeaders, sendMail, syncMail, UnsafeHeader } from '../lib/gmailSync';
 import { JobFailed } from '../lib/jobHealth';
 import * as api from '../contract';
 
@@ -289,7 +289,7 @@ admin.get(
       return c.json({ ok: false, error: 'gmail_refused' }, 502);
     }
     c.header('Cache-Control', 'no-store');
-    return send(c, api.mailThreadHtmlResponse, { messages: messages.map((m) => ({ id: m.id, html: htmlOf(m) })) });
+    return send(c, api.mailThreadHtmlResponse, { messages: await Promise.all(messages.map(async (m) => ({ id: m.id, html: await htmlOfFull(gmail, m) }))) });
   }),
 );
 
