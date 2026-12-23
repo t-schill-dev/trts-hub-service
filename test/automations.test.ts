@@ -677,6 +677,26 @@ describe('Settings > Follow-up timing', () => {
     expect(mailer.automations[0]!.subject).toBe('Would you like to find another time?');
   });
 
+  it('"No show" on a booked call: owner only, after the call started; sets the status, a note and a task, and the rebooking email carries the booking link', async () => {
+    const harbor = await contact('Harbor');
+    await turnOn('call_missed');
+    await book(harbor.org, 'ns1', at(-HOUR)); // started an hour before Tuesday 10:00
+    await book(harbor.org, 'ns2', at(3 * DAY)); // a later call
+    ctx.advance(TUE.getTime() - ctx.now().getTime());
+    expect((await ctx.post('/api/admin/bookings/ns1/no-show', {}, asst)).status).toBe(403);
+    expect((await ctx.post('/api/admin/bookings/ns2/no-show', {}, admin)).status).toBe(409); // not started yet
+    expect((await ctx.post('/api/admin/bookings/nope/no-show', {}, admin)).status).toBe(404);
+    expect((await ctx.post('/api/admin/bookings/ns1/no-show', {}, admin)).status).toBe(200);
+    expect((await ctx.post('/api/admin/bookings/ns1/no-show', {}, admin)).status).toBe(200); // pressing twice changes nothing
+    expect((await pg.query(`select status from portal.crm_bookings where uid = 'ns1'`)).rows[0]).toMatchObject({ status: 'no_show' });
+    expect((await pg.query(`select title from portal.crm_timeline where title = 'No show: Discovery call'`)).rows).toHaveLength(1);
+    expect((await pg.query(`select title from portal.crm_tasks where title = 'Follow up after no show: Harbor'`)).rows).toHaveLength(1);
+    await pg.query(`delete from portal.crm_bookings where uid = 'ns2'`); // so "already rebooked" does not stop the email
+    await runAutomations(deps(at(DAY)));
+    expect(mailer.automations).toHaveLength(1);
+    expect(mailer.automations[0]!.body).toContain('https://cal.com/saige-schill/discovery-call?source=email');
+  });
+
   describe('a deal that goes quiet', () => {
     const qualified = (deal: string) => pg.query(`update portal.crm_deals set stage = 'in_conversation' where id = $1`, [deal]);
     const tasks = async () => (await pg.query<{ title: string }>(`select title from portal.crm_tasks where title not like 'Review the welcome draft%' order by id`)).rows.map((r) => r.title);
