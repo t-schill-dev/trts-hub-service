@@ -143,8 +143,10 @@ export interface MailBranding {
   brandName: string;
   ownerName: string;
   ownerTitle: string;
-  /** Shown under Who to contact, and where replies to the email go. */
+  /** Where replies to the email go. Internal: never shown to clients or visitors. */
   contactEmail: string;
+  /** Shown under Who to contact. Falls back to contactEmail when absent. */
+  supportEmail?: string;
 }
 
 /** Resend's API endpoint. A vendor constant, the same in every environment. */
@@ -157,7 +159,7 @@ export function welcomeEmail(mail: WelcomeEmail, brand: MailBranding) {
     organizationName: mail.organizationName,
     ownerName: brand.ownerName,
     ownerTitle: brand.ownerTitle,
-    contactEmail: brand.contactEmail,
+    contactEmail: brand.supportEmail ?? brand.contactEmail,
     brandName: brand.brandName,
   };
   const c = WELCOME_COPY;

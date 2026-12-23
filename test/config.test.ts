@@ -19,7 +19,7 @@ describe('config', () => {
     const cfg = loadConfig({ ...testEnv, PORTAL_URL: 'https://portal.example.test/' }, testSite);
     expect(cfg.portalUrl).toBe('https://portal.example.test');
     expect(cfg.hubUrl).toBe('https://hub.example.test');
-    expect(cfg.contactEmail).toBe('hello@studio.example');
+    expect(cfg.contactEmail).toBe('saige@studio.example');
     expect(cfg.environment).toBe('local');
   });
 

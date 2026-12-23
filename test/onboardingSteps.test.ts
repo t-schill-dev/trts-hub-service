@@ -114,7 +114,7 @@ describe('a new client starts onboarding', () => {
     ]);
     expect(o.approverStep).toBeNull();
     expect(o.waitingOnApprover).toEqual([]);
-    expect(o.contact).toEqual({ name: 'Robin Vale', title: 'Founder', email: 'hello@studio.example' });
+    expect(o.contact).toEqual({ name: 'Robin Vale', title: 'Founder', email: 'saige@studio.example' });
     // the second person is not the approver
     expect((await overview('lee@harbor.example')).project.isApprover).toBe(false);
   });
