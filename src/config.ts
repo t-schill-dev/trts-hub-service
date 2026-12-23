@@ -109,6 +109,12 @@ export function loadConfig(env: Bindings, site: unknown = siteFile): PortalConfi
     mailFrom: required(env, 'MAIL_FROM'),
     ...checkSite(site),
   };
+  const alias = env.MAIL_ALIAS_OVERRIDE?.trim().toLowerCase();
+  if (alias) {
+    if (environment === 'prod' || !EMAIL_PATTERN.test(alias)) throw new ConfigError('MAIL_ALIAS_OVERRIDE');
+    cfg.contactEmail = alias;
+    cfg.supportEmail = alias;
+  }
   if (site === siteFile) cache.set(env, cfg);
   return cfg;
 }

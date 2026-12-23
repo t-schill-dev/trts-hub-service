@@ -83,7 +83,9 @@
         "TURNSTILE_SIGNIN_SITE_KEY": "0x4AAAAAAGq75H-IUTMhHXSS",
         "MAIL_FROM": "Trauma Responsive Training Solutions <no-reply@mail.traumaresponsive-trainingsolutions.com>",
         "R2_ACCOUNT_ID": "f46ccb36ec526afbe4351986573af69f",
-        "R2_FILES_BUCKET": "trts-hub-files-uat"
+        "R2_FILES_BUCKET": "trts-hub-files-uat",
+        // QA alias: replies, alerts and the daily brief from uat go here, so QA mail is easy to filter from real mail.
+        "MAIL_ALIAS_OVERRIDE": "qa@tr-trainingsolutions.com"
       }
     },
     // prod: the main branch, from go-live. Its own Supabase project (trts-hub-production).
