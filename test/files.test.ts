@@ -197,6 +197,63 @@ describe('files', () => {
     expect((await ctx.send('DELETE', `/api/me/files/${documentId}`, undefined, as('dana@harbor.example'))).status).toBe(404);
   });
 
+  it('a client renames a file their team uploaded; the ending stays; others and owner files cannot be renamed', async () => {
+    const { organizationId } = await addClient('Harbor Health', harbor);
+    await addClient('Pine Camp', [{ displayName: 'Sam Cole', email: 'sam@pine.example' }]);
+    const { documentId } = await upload('dana@harbor.example', 'scan0001.pdf', pdf());
+    await ctx.post(`/api/me/files/${documentId}/complete`, {}, as('dana@harbor.example'));
+    const rename = (email: string, name: string, id = documentId) => ctx.send('PUT', `/api/me/files/${id}/name`, { name }, as(email));
+    // a colleague on the same team can rename; the .pdf ending is kept even when left off
+    const r = await rename('lee@harbor.example', 'Staff handbook 2027');
+    expect(r.status).toBe(200);
+    expect(await json(r)).toEqual({ name: 'Staff handbook 2027.pdf' });
+    expect((await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }))).files[0].name).toBe('Staff handbook 2027.pdf');
+    // the owner sees the new name, and the log says who renamed it
+    const page = await json(await ctx.call(`/api/admin/organizations/${organizationId}/files`, { headers: admin }));
+    expect(page.files[0].name).toBe('Staff handbook 2027.pdf');
+    const log = await pg.query<{ details: any }>(`select details from portal.activity_log where event = 'file_renamed_by_client'`);
+    expect(log.rows[0]!.details).toEqual({ from: 'scan0001.pdf', to: 'Staff handbook 2027.pdf' });
+    // another organization cannot, an empty name is refused
+    expect((await rename('sam@pine.example', 'Mine')).status).toBe(404);
+    expect((await rename('dana@harbor.example', '   ')).status).toBe(400);
+    // a file from the owner cannot be renamed by the client
+    const own = await pg.query<{ id: string }>(
+      `insert into portal.documents (organization_id, folder, display_name, r2_key, size_bytes, content_type, status, uploaded_by_admin, ready_at)
+       values ($1, 'from_owner', 'Proposal.pdf', 'k-own', 10, 'application/pdf', 'ready', $2, now()) returning id`,
+      [organizationId, ADMIN_ID],
+    );
+    expect((await rename('dana@harbor.example', 'Mine', own.rows[0]!.id)).status).toBe(404);
+  });
+
+  it('the client team adds and removes links in Files; the owner sees them, is told, and can remove one', async () => {
+    const { organizationId } = await addClient('Harbor Health', harbor);
+    await addClient('Pine Camp', [{ displayName: 'Sam Cole', email: 'sam@pine.example' }]);
+    const add = (email: string, body: unknown) => ctx.post('/api/me/links', body, as(email));
+    const r = await add('dana@harbor.example', { title: 'Training videos', url: 'https://drive.example/folder/1' });
+    expect(r.status).toBe(201);
+    const link = await json(r);
+    expect(link).toMatchObject({ title: 'Training videos', url: 'https://drive.example/folder/1', addedBy: 'Dana Reyes', addedByRole: 'client', mine: true });
+    // not https, or no title: refused
+    expect((await add('dana@harbor.example', { title: 'Old', url: 'http://drive.example' })).status).toBe(400);
+    expect((await add('dana@harbor.example', { title: '', url: 'https://drive.example' })).status).toBe(400);
+    // the team sees it, another client does not
+    expect((await json(await ctx.call('/api/me/links', { headers: as('lee@harbor.example') }))).links).toEqual([expect.objectContaining({ id: link.id, mine: false })]);
+    expect((await json(await ctx.call('/api/me/links', { headers: as('sam@pine.example') }))).links).toEqual([]);
+    expect((await ctx.send('DELETE', `/api/me/links/${link.id}`, undefined, as('sam@pine.example'))).status).toBe(404);
+    // the owner sees it and got one bell item
+    const staff = await json(await ctx.call(`/api/admin/organizations/${organizationId}/links`, { headers: admin }));
+    expect(staff.links).toEqual([expect.objectContaining({ id: link.id, addedBy: 'Dana Reyes' })]);
+    const bell = await pg.query<{ n: number }>(`select count(*)::int as n from portal.notifications where event = 'link_added'`);
+    expect(bell.rows[0]!.n).toBe(1);
+    // a teammate removes it
+    expect((await ctx.send('DELETE', `/api/me/links/${link.id}`, undefined, as('lee@harbor.example'))).status).toBe(200);
+    expect((await json(await ctx.call('/api/me/links', { headers: as('dana@harbor.example') }))).links).toEqual([]);
+    // the owner removes another one
+    const second = await json(await add('dana@harbor.example', { title: 'Brand kit', url: 'https://brand.example' }));
+    expect((await ctx.send('DELETE', `/api/admin/links/${second.id}`, undefined, admin)).status).toBe(200);
+    expect((await json(await ctx.call(`/api/admin/organizations/${organizationId}/links`, { headers: admin }))).links).toEqual([]);
+  });
+
   it('a client cannot remove a signed or owner file; the owner Remove deletes the stored object', async () => {
     const { organizationId } = await addClient('Harbor Health', harbor);
     const r = await ctx.post(`/api/admin/clients/${organizationId}/files/upload`, { name: 'Signed.pdf', size: 100, folder: 'signed' }, admin);

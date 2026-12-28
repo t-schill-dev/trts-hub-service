@@ -133,6 +133,50 @@ client.delete(
   }),
 );
 
+// A client renames a file in their team's "From you" folder; the ending stays, so the file still opens the same way.
+client.put(
+  '/files/:id/name',
+  handle(async (c) => {
+    const b = await body(c, api.renameFileRequest);
+    const name = cleanName(b.name);
+    if (!name) return c.json({ error: 'invalid_input', field: 'name' }, 400);
+    const r = await c.get('deps').db.rpc('client_rename_document', { personId: personId(c), documentId: pathId(c), name, now: nowIso(c) });
+    return send(c, api.renameFileResponse, r);
+  }),
+);
+// Links in Files: the client team adds and removes them; staff read them on the client's Files tab.
+client.use('/links', requireClient);
+client.use('/links/*', requireClient);
+client.get('/links', handle(async (c) => send(c, api.linksResponse, { links: await c.get('deps').db.rpc<unknown[]>('client_list_links', { personId: personId(c) }) })));
+client.post(
+  '/links',
+  handle(async (c) => {
+    const b = await body(c, api.addClientLinkRequest);
+    const link = await c.get('deps').db.rpc('client_add_link', { personId: personId(c), title: b.title, url: b.url, now: nowIso(c) });
+    return send(c, api.clientLink, link, 201);
+  }),
+);
+client.delete(
+  '/links/:id',
+  handle(async (c) => {
+    await c.get('deps').db.rpc('client_remove_link', { personId: personId(c), linkId: pathId(c), now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+// The client's own checklist of documents asked for: ticks are the team's alone, never shown to staff.
+client.use('/ticks', requireClient);
+client.use('/ticks/*', requireClient);
+client.get('/ticks', handle(async (c) => send(c, api.ticksResponse, { itemIds: await c.get('deps').db.rpc<string[]>('client_list_ticks', { personId: personId(c) }) })));
+client.put(
+  '/ticks/:id',
+  handle(async (c) => {
+    const { ticked } = await body(c, api.setTickRequest);
+    await c.get('deps').db.rpc('client_set_tick', { personId: personId(c), itemId: pathId(c), ticked, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
 // ----------------------------------------------------------------- admin
 // The assistant can list, download and read the log; only the owner adds or removes.
 const admin = new Hono<AppEnv>();
@@ -183,6 +227,21 @@ admin.delete(
     const db = c.get('deps').db;
     const r = await db.rpc<{ r2Key?: string }>('admin_remove_document', { adminId: adminId(c), documentId: pathId(c) });
     if (r?.r2Key) await removeStored(c, r2Key(r));
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
+admin.use('/organizations/:id/links', requireAdmin, requireAal2);
+admin.use('/links/*', requireAdmin, requireAal2);
+admin.get(
+  '/organizations/:id/links',
+  handle(async (c) => send(c, api.linksResponse, { links: await c.get('deps').db.rpc<unknown[]>('admin_list_links', { adminId: adminId(c), organizationId: pathId(c) }) })),
+);
+admin.delete(
+  '/links/:id',
+  requireOwner,
+  handle(async (c) => {
+    await c.get('deps').db.rpc('admin_remove_link', { adminId: adminId(c), linkId: pathId(c), now: nowIso(c) });
     return send(c, api.okResponse, { ok: true });
   }),
 );

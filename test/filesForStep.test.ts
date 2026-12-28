@@ -61,3 +61,30 @@ describe('files for a step and still needed', () => {
     expect(r.files[0].forStep ?? null).toBeNull();
   });
 });
+
+describe("the client's own checklist of documents asked for", () => {
+  it('the team ticks an item off for itself; staff never see it and the item stays Still needed', async () => {
+    const a = await seed('Harbor', 'dana@harbor.example');
+    const b = await seed('Other', 'sam@other.example');
+    await pg.query(`update portal.people set invited_at = now()`);
+    await pg.query(`update portal.organizations set status = 'active'`);
+    const mine = await json(await ctx.call('/api/me/files', { headers: as('dana@harbor.example') }));
+    const item = mine.outstanding[0].id as string;
+    const tick = (email: string, id: string, ticked: boolean) => ctx.send('PUT', `/api/me/ticks/${id}`, { ticked }, as(email));
+    expect((await tick('dana@harbor.example', item, true)).status).toBe(200);
+    expect(await json(await ctx.call('/api/me/ticks', { headers: as('dana@harbor.example') }))).toEqual({ itemIds: [item] });
+    // another client sees none and cannot tick it
+    expect(await json(await ctx.call('/api/me/ticks', { headers: as('sam@other.example') }))).toEqual({ itemIds: [] });
+    expect((await tick('sam@other.example', item, true)).status).toBe(404);
+    // the owner's view is unchanged: still needed, no tick anywhere
+    const staff = await json(await ctx.call(`/api/admin/clients/${a.org}/files`, { headers: admin }));
+    expect(staff.outstanding.map((x: any) => x.label)).toEqual(['Style guide']);
+    expect(JSON.stringify(staff)).not.toContain('tick');
+    const status = await pg.query<{ status: string }>(`select status from portal.upload_request_items where id = $1`, [item]);
+    expect(status.rows[0]!.status).toBe('still_needed');
+    // untick
+    expect((await tick('dana@harbor.example', item, false)).status).toBe(200);
+    expect(await json(await ctx.call('/api/me/ticks', { headers: as('dana@harbor.example') }))).toEqual({ itemIds: [] });
+    void b;
+  });
+});
