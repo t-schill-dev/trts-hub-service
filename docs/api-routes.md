@@ -309,6 +309,7 @@ Total: 282 routes.
 | POST | `/api/admin/organizations/:id/merge` | Staff (second step) | crm.ts |
 | POST | `/api/admin/organizations/:id/notes` | Staff (second step) | crm.ts |
 | POST | `/api/admin/organizations/:id/organization` | Staff (second step) | crm.ts |
+| POST | `/api/admin/organizations/bulk-update` | Staff (second step) | crm.ts |
 | POST | `/api/admin/organizations/:id/people` | Staff (second step) | crm.ts |
 | POST | `/api/admin/organizations/:id/people-limit` | Staff (second step) | adminConsole.ts |
 | POST | `/api/admin/organizations/:id/people/:personId` | Staff (second step) | crm.ts |
