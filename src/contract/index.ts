@@ -1823,6 +1823,27 @@ export const fileRecord = z.object({
   forStep: z.string().nullable().optional(),
 });
 export const filesResponse = z.object({ files: z.array(fileRecord), outstanding: z.array(z.lazy(() => outstandingFile)).optional() });
+/** PUT /me/files/:id/name: a client renames a file their team uploaded. The ending (.pdf) stays. */
+export const renameFileRequest = z.object({ name: requiredText(200) });
+export const renameFileResponse = z.object({ name: z.string() });
+/** A link in Files (0126): a shared folder, a video or a page, added by the client team. */
+export const clientLink = z.object({
+  id: z.string(),
+  title: z.string(),
+  url: z.string(),
+  addedAt: z.string(),
+  addedBy: z.string().nullable(),
+  addedByRole: z.enum(['client', 'owner']),
+  mine: z.boolean(),
+  projectId: z.string().nullable(),
+});
+export const linksResponse = z.object({ links: z.array(clientLink) });
+/** POST /me/links */
+export const addClientLinkRequest = z.object({
+  title: requiredText(200),
+  url: z.string().trim().max(2000).regex(/^https:\/\/\S+$/, 'must start with https://'),
+});
+export type ClientLink = z.output<typeof clientLink>;
 /** Ask to upload. The API checks name, size and type, then answers with a short-lived link. */
 export const startUploadRequest = z.object({
   name: requiredText(200),
