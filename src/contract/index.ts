@@ -805,6 +805,17 @@ export const updateOrganizationRequest = z.object({
   origin: z.enum(ORIGINS).nullish().transform((s) => s ?? null),
 });
 
+/** POST /admin/organizations/bulk-update: set the source and/or origin on many records at once. Owner only.
+ *  A field left out stays as it is; source "" clears it. Names are never changed here. */
+export const bulkUpdateOrganizationsRequest = z
+  .object({
+    organizationIds: z.array(z.string().uuid()).min(1).max(100),
+    source: optionalText(60).optional(),
+    origin: z.enum(ORIGINS).nullish(),
+  })
+  .refine((b) => b.source !== undefined || b.origin !== undefined, { message: 'Pick something to change', path: ['source'] });
+export const bulkUpdateOrganizationsResponse = z.object({ updated: z.number(), skipped: z.number() });
+
 /** POST /admin/crm/duplicates: records that may be the same company or person. Read only. */
 export const duplicatesRequest = z.object({
   name: z.string().max(200).default(''),

@@ -47,6 +47,25 @@ describe('contacts: edit, duplicates, merge', () => {
     expect(rec.organization).toMatchObject({ name: 'Pine Camp Inc', source: 'Event', origin: 'outbound' });
   });
 
+  it('the owner bulk edits source and origin on selected records; the assistant cannot', async () => {
+    const a = await addLead('Pine Camp', 'sam@pine.example');
+    const b = await addLead('Oak Camp', 'sam@oak.example');
+    const bulk = (who: string, body: unknown) =>
+      ctx.call('/api/admin/organizations/bulk-update', { method: 'POST', headers: { ...asStaff(who), ...json }, body: JSON.stringify(body) });
+    expect((await bulk(ASSISTANT, { organizationIds: [a], source: 'Event' })).status).toBe(403);
+    expect((await bulk(OWNER, { organizationIds: [a] })).status).toBe(400);
+    const ok = await bulk(OWNER, { organizationIds: [a, b], source: 'Event', origin: 'outbound' });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ updated: 2, skipped: 0 });
+    for (const [id, name] of [[a, 'Pine Camp'], [b, 'Oak Camp']]) {
+      const rec = (await (await ctx.call(`/api/admin/crm/contacts/${id}`, { headers: asStaff(OWNER) })).json()) as any;
+      expect(rec.organization).toMatchObject({ name, source: 'Event', origin: 'outbound' });
+    }
+    await bulk(OWNER, { organizationIds: [a], source: '' });
+    const cleared = (await (await ctx.call(`/api/admin/crm/contacts/${a}`, { headers: asStaff(OWNER) })).json()) as any;
+    expect(cleared.organization).toMatchObject({ source: null, origin: 'outbound' });
+  });
+
   it('warns about a possible duplicate by company name and work email domain, not by free mail', async () => {
     await addLead('Pine Camp', 'sam@pine.example');
     const r = await post('/duplicates', OWNER, { name: 'pine camp inc', emails: ['new@pine.example'] });

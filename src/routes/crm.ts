@@ -225,6 +225,33 @@ crmRoutes.post(
   }),
 );
 
+// Bulk edit: set source and/or origin on up to 100 selected records. Each one goes through the same function as the
+// single edit, so the name stays and nothing new needs applying to a database.
+crmRoutes.post(
+  '/organizations/bulk-update',
+  requireOwner,
+  handle(async (c) => {
+    const b = await body(c, api.bulkUpdateOrganizationsRequest);
+    const db = c.get('deps').db;
+    let updated = 0;
+    let skipped = 0;
+    for (const organizationId of b.organizationIds) {
+      const record = await db.rpc('crm_get_contact', { organizationId });
+      const org = (record as { organization?: { name: string; source: string | null; origin: string | null } } | null)?.organization;
+      if (!org) { skipped += 1; continue; }
+      await db.rpc('crm_update_organization', {
+        adminId: adminId(c),
+        organizationId,
+        name: org.name,
+        source: b.source !== undefined ? b.source : org.source,
+        origin: b.origin !== undefined ? b.origin : org.origin,
+      });
+      updated += 1;
+    }
+    return send(c, api.bulkUpdateOrganizationsResponse, { updated, skipped });
+  }),
+);
+
 // Dismiss the "Possible duplicate" label. Owner only.
 crmRoutes.post(
   '/organizations/:id/dismiss-duplicate',
