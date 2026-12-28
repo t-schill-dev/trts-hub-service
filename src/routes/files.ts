@@ -164,6 +164,19 @@ client.delete(
   }),
 );
 
+// The client's own checklist of documents asked for: ticks are the team's alone, never shown to staff.
+client.use('/ticks', requireClient);
+client.use('/ticks/*', requireClient);
+client.get('/ticks', handle(async (c) => send(c, api.ticksResponse, { itemIds: await c.get('deps').db.rpc<string[]>('client_list_ticks', { personId: personId(c) }) })));
+client.put(
+  '/ticks/:id',
+  handle(async (c) => {
+    const { ticked } = await body(c, api.setTickRequest);
+    await c.get('deps').db.rpc('client_set_tick', { personId: personId(c), itemId: pathId(c), ticked, now: nowIso(c) });
+    return send(c, api.okResponse, { ok: true });
+  }),
+);
+
 // ----------------------------------------------------------------- admin
 // The assistant can list, download and read the log; only the owner adds or removes.
 const admin = new Hono<AppEnv>();

@@ -2058,6 +2058,10 @@ export const outstandingFile = z.object({
   projectName: z.string(),
 });
 export type OutstandingFile = z.output<typeof outstandingFile>;
+/** GET /me/ticks: the documents the client team ticked off on its own checklist. Staff never read these. */
+export const ticksResponse = z.object({ itemIds: z.array(z.string()) });
+/** PUT /me/ticks/:itemId */
+export const setTickRequest = z.object({ ticked: z.boolean() });
 
 // ------------------------------------------------------------------- project templates, intake, stage plan
 const kickoffDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
