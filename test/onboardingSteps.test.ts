@@ -25,8 +25,18 @@ beforeEach(async () => {
 
 const json = async (res: Response) => (await res.json()) as any;
 
+/**
+ * The step mechanics below are driven with the seven-step list the default had before migration 0128: two info steps
+ * first and the course review for the client team. The default itself now has five steps (adminConsole.test.ts).
+ */
 async function defaultSteps() {
-  return (await json(await ctx.call('/api/admin/templates/default', { headers: admin }))).items.filter((i: any) => !i.startsOff);
+  const items = (await json(await ctx.call('/api/admin/templates/default', { headers: admin }))).items.filter((i: any) => !i.startsOff);
+  const info = (title: string, body: string) => ({ ...items[0], type: 'info', forWhom: 'client_team', title, body, linkSlot: null, link: null });
+  return [
+    info('Welcome to your project space', 'This portal is the place for files, approvals and questions.'),
+    info('Your proposal', 'The proposal you approved, to view or download at any time.'),
+    ...items.map((i: any) => (i.title === 'Review the course material' ? { ...i, forWhom: 'client_team' } : i)),
+  ];
 }
 
 /** Add a client with the wizard, send the invitations, and let its people sign in. */
@@ -564,5 +574,21 @@ describe('all clients list', () => {
     await patchStep(byType(await stepsOf(a.organizationId), 'approval').id, { status: 'done' });
     list = (await json(await ctx.call('/api/admin/clients', { headers: admin }))).clients;
     expect(list.find((x: any) => x.name === 'Harbor Health').waitingOn).toBe('owner');
+  });
+});
+
+describe('migration 0128: the Welcome and Proposal steps go, the course review is the owner\'s', () => {
+  it('removes the two info steps from a project under way and hides an open course review from the client', async () => {
+    const c = await addClient('Harbor Health', harbor);
+    expect((await clientSteps('dana@harbor.example')).steps.map((s: any) => s.title)).toContain('Your proposal');
+    await pg.exec(readFileSync(new URL('../supabase/migrations/0128_client_steps_cleanup.sql', import.meta.url), 'utf8'));
+    const titles = (await clientSteps('dana@harbor.example')).steps.map((s: any) => s.title);
+    expect(titles).not.toContain('Welcome to your project space');
+    expect(titles).not.toContain('Your proposal');
+    expect(titles).not.toContain('Review the course material');
+    const staff = await stepsOf(c.organizationId);
+    expect(staff.find((s: any) => s.title === 'Review the course material').forWhom).toBe('owner');
+    expect(staff).toHaveLength(5);
+    expect((await clientPage(c.organizationId)).activity.some((a: any) => a.event === 'step_removed')).toBe(true);
   });
 });
