@@ -327,7 +327,7 @@ describe('proposal and signed agreement uploads', () => {
     return j.documentId as string;
   }
 
-  it('the proposal appears for the client and moves the open deal to Proposal sent', async () => {
+  it('the proposal appears for the client; the deal stays as it is until the proposal is emailed (migration 0129)', async () => {
     const { organizationId } = await addClient('Harbor Health', harbor);
     await pg.query(`insert into portal.crm_deals (organization_id, title, stage) values ($1, 'Course', 'in_conversation')`, [organizationId]);
     expect((await json(await ctx.call('/api/me/proposal', { headers: as('dana@harbor.example') }))).proposal).toBeNull();
@@ -335,8 +335,8 @@ describe('proposal and signed agreement uploads', () => {
     const p = await json(await ctx.call('/api/me/proposal', { headers: as('lee@harbor.example') }));
     expect(p.proposal).toEqual(expect.objectContaining({ name: 'Proposal.pdf' }));
     const deal = await pg.query<{ stage: string; proposal_sent_at: string | null }>(`select stage, proposal_sent_at from portal.crm_deals where organization_id = $1`, [organizationId]);
-    expect(deal.rows[0]!.stage).toBe('proposal_sent');
-    expect(deal.rows[0]!.proposal_sent_at).not.toBeNull();
+    expect(deal.rows[0]!.stage).toBe('in_conversation');
+    expect(deal.rows[0]!.proposal_sent_at).toBeNull();
   });
 
   it('the signed agreement ticks the agreement step and leaves the deal alone', async () => {

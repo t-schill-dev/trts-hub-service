@@ -15,6 +15,15 @@ export interface Storage {
   /** Size and first bytes of what was uploaded, or null when nothing is there. */
   inspect(key: string, headBytes: number): Promise<{ size: number; head: Uint8Array } | null>;
   remove(key: string): Promise<void>;
+  /** The whole file, to attach it to an email the owner sends. Null when nothing is there; refuses anything over maxBytes. */
+  read(key: string, maxBytes: number): Promise<Uint8Array | null>;
+}
+
+export class TooLarge extends Error {
+  constructor() {
+    super('file too large');
+    this.name = 'TooLarge';
+  }
 }
 
 export interface R2Settings {
@@ -70,5 +79,15 @@ export class R2Storage implements Storage {
 
   async remove(key: string) {
     await this.client.fetch(this.target(key), { method: 'DELETE' });
+  }
+
+  async read(key: string, maxBytes: number) {
+    const res = await this.client.fetch(this.target(key));
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`storage ${res.status}`);
+    if (Number(res.headers.get('content-length') ?? 0) > maxBytes) throw new TooLarge();
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length > maxBytes) throw new TooLarge();
+    return bytes;
   }
 }

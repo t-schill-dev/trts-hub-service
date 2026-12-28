@@ -2362,6 +2362,10 @@ export const mailSendRequest = z.object({
   replyToThreadId: z.string().max(64).optional(),
   /** Which signature to add under the message (migration 0117): a key from GET /email/signatures. Empty = none. */
   signature: z.string().max(30).optional(),
+  /** Files from a client's Files to send with the message (the proposal). New messages only, at most 3, 20 MB together. */
+  attachmentIds: z.array(z.string().uuid()).max(3).default([]),
+  /** Set when this message is the proposal for a deal: once sent, the deal is marked Proposal sent and the timeline keeps a record (migration 0129). */
+  proposalDealId: z.string().uuid().optional(),
 });
 export type MailSendRequest = z.input<typeof mailSendRequest>;
 export const mailSendResponse = z.object({ ok: z.literal(true), id: z.string(), threadId: z.string() });

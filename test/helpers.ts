@@ -1,3 +1,4 @@
+import { TooLarge } from '../src/lib/storage';
 import { createApp, type Deps } from '../src/app';
 import { NameTakenError, type AuthClient, type AuthenticatorInfo, type AuthTokens, type TotpEnrollment } from '../src/lib/supabaseAuth';
 import type {
@@ -75,6 +76,11 @@ export class FakeStorage implements Storage {
   }
   async remove(key: string) {
     this.objects.delete(key);
+  }
+  async read(key: string, maxBytes: number) {
+    const o = this.objects.get(key);
+    if (o && o.length > maxBytes) throw new TooLarge();
+    return o ?? null;
   }
 }
 

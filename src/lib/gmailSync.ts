@@ -13,6 +13,7 @@ export interface GmailFetcher {
 }
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
+const UPLOAD_API = 'https://gmail.googleapis.com/upload/gmail/v1/users/me';
 /** Messages read per run. Each costs one request, and a Worker run has a request limit. */
 export const BATCH = 25;
 const BACKFILL_QUERY = 'newer_than:30d -in:spam -in:trash -in:chats';
@@ -84,8 +85,16 @@ export interface OutgoingMail {
   html?: string;
   /** Reply in this Gmail conversation: threads the message and sets In-Reply-To and References. */
   threadId?: string;
+  /** Files sent with the message (a proposal PDF). The message then goes out as multipart/mixed. */
+  attachments?: MailAttachment[];
   inReplyTo?: string;
   references?: string;
+}
+
+export interface MailAttachment {
+  name: string;
+  contentType: string;
+  bytes: Uint8Array;
 }
 
 /** A header value may never carry a line break: that is how extra headers (Bcc, another To) get smuggled in. */
@@ -123,8 +132,19 @@ const toB64 = (bytes: Uint8Array): string => {
 };
 const b64url = (bytes: Uint8Array): string => toB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/** The message as Gmail wants it (RFC 2822, UTF-8 plain text, base64 body). Throws UnsafeHeader for anything that could add a header. */
-export function buildRaw(m: OutgoingMail): string {
+/** A content type as stored for an upload; anything unusual is sent as a plain download. */
+const safeType = (v: string): string => (/^[a-z0-9][\w.+-]*\/[a-z0-9][\w.+-]*$/i.test(v) ? v.toLowerCase() : 'application/octet-stream');
+/** The file name for the Content-Disposition header: an ASCII fallback plus the exact name in RFC 2231 form. */
+const dispositionName = (name: string): string => {
+  const clean = noBreaks(name).trim().slice(0, 200) || 'attachment';
+  // eslint-disable-next-line no-control-regex
+  const ascii = clean.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return `filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(clean)}`;
+};
+const wrap76 = (b64: string) => b64.replace(/(.{76})/g, '$1\r\n');
+
+/** The message as RFC 2822 text (UTF-8 plain text, optional HTML, optional files). Throws UnsafeHeader for anything that could add a header. */
+export function buildMessage(m: OutgoingMail): string {
   const lines = [
     `From: ${cleanAddress(m.from)}`,
     `To: ${m.to.map(cleanAddress).join(', ')}`,
@@ -135,16 +155,29 @@ export function buildRaw(m: OutgoingMail): string {
     'MIME-Version: 1.0',
   ];
   const part = (type: string, text: string) =>
-    [`Content-Type: ${type}; charset="UTF-8"`, 'Content-Transfer-Encoding: base64', '', toB64(new TextEncoder().encode(text.replace(/\r?\n/g, '\r\n'))).replace(/(.{76})/g, '$1\r\n')].join('\r\n');
+    [`Content-Type: ${type}; charset="UTF-8"`, 'Content-Transfer-Encoding: base64', '', wrap76(toB64(new TextEncoder().encode(text.replace(/\r?\n/g, '\r\n'))))].join('\r\n');
+  // The readable part: plain text, or plain text plus HTML.
+  let content: string;
   if (m.html) {
     const boundary = `hub-${crypto.randomUUID()}`;
-    lines.push(`Content-Type: multipart/alternative; boundary="${boundary}"`, '');
-    const body = [`--${boundary}`, part('text/plain', m.body), `--${boundary}`, part('text/html', m.html), `--${boundary}--`, ''].join('\r\n');
-    return b64url(new TextEncoder().encode(`${lines.join('\r\n')}\r\n${body}`));
+    content = [`Content-Type: multipart/alternative; boundary="${boundary}"`, '', `--${boundary}`, part('text/plain', m.body), `--${boundary}`, part('text/html', m.html), `--${boundary}--`, ''].join('\r\n');
+  } else {
+    content = part('text/plain', m.body);
   }
-  lines.push('Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '');
-  const body = toB64(new TextEncoder().encode(m.body.replace(/\r?\n/g, '\r\n'))).replace(/(.{76})/g, '$1\r\n');
-  return b64url(new TextEncoder().encode(`${lines.join('\r\n')}\r\n${body}`));
+  if (m.attachments?.length) {
+    const boundary = `hub-mixed-${crypto.randomUUID()}`;
+    const files = m.attachments.map((a) =>
+      [`Content-Type: ${safeType(a.contentType)}`, `Content-Disposition: attachment; ${dispositionName(a.name)}`, 'Content-Transfer-Encoding: base64', '', wrap76(toB64(a.bytes))].join('\r\n'),
+    );
+    content = [`Content-Type: multipart/mixed; boundary="${boundary}"`, '', `--${boundary}`, content, ...files.flatMap((f) => [`--${boundary}`, f]), `--${boundary}--`, ''].join('\r\n');
+  }
+  // content starts with its own Content-Type header line(s), then a blank line, then the body
+  return `${lines.join('\r\n')}\r\n${content}`;
+}
+
+/** The message as Gmail wants it in a JSON body: base64url of the RFC 2822 text. */
+export function buildRaw(m: OutgoingMail): string {
+  return b64url(new TextEncoder().encode(buildMessage(m)));
 }
 
 /** The ids Gmail needs to thread a reply: Message-ID of the newest message, and the References chain so far. */
@@ -163,6 +196,17 @@ export async function replyHeaders(g: GmailFetcher, threadId: string): Promise<{
 
 /** Send one message as the mailbox (needs the gmail.send scope). Returns Gmail's message id. */
 export async function sendMail(g: GmailFetcher, m: OutgoingMail): Promise<{ id: string; threadId: string }> {
+  if (m.attachments?.length) {
+    // With files the message can be several MB: Gmail's upload address takes the message itself (up to 35 MB).
+    const res = await g.fetch(`${UPLOAD_API}/messages/send?uploadType=media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'message/rfc822', Accept: 'application/json' },
+      body: buildMessage(m),
+      signal: AbortSignal.timeout(TIMEOUT_MS * 3),
+    });
+    if (!res.ok) throw new GmailHttpError(res.status);
+    return (await res.json()) as { id: string; threadId: string };
+  }
   const raw = buildRaw(m);
   return send<{ id: string; threadId: string }>(g, 'POST', '/messages/send', { raw, ...(m.threadId ? { threadId: m.threadId } : {}) });
 }

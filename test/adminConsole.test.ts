@@ -116,7 +116,7 @@ describe('Add client wizard', () => {
     expect(c.people.every((p: any) => p.invitedAt === null)).toBe(true);
     const project = c.projects[0];
     expect(project.approverPersonId).toBe(c.people[0].id);
-    expect(project.steps).toHaveLength(7);
+    expect(project.steps).toHaveLength(5);
     const bySlot = Object.fromEntries(project.steps.filter((s: any) => s.linkSlot).map((s: any) => [s.linkSlot, s.link]));
     expect(bySlot).toEqual({
       agreement: 'https://app.pandadoc.com/s/abc',
@@ -537,30 +537,32 @@ describe('private notes', () => {
 });
 
 describe('default onboarding steps', () => {
-  it('starts with the seven standard steps', async () => {
+  it('starts with the five standard steps: no Welcome or Proposal info step, and the course review is the owner\'s', async () => {
     const items = (await defaultSteps()) as any[];
     expect(items.map((i) => i.type)).toEqual([
-      'info', 'info', 'external_link', 'external_link', 'upload_request', 'approval', 'external_link',
+      'external_link', 'external_link', 'upload_request', 'approval', 'external_link',
     ]);
+    expect(items.find((i) => i.title === 'Review the course material').forWhom).toBe('owner');
+    expect(items.some((i) => i.type === 'info')).toBe(false);
     expect(items.filter((i) => i.linkSlot).map((i) => i.linkSlot)).toEqual(['agreement', 'deposit_invoice', 'kickoff']);
   });
 
   it('also holds the optional intake form step: a link step, off by default, reminder Off', async () => {
     const res = await ctx.call('/api/admin/templates/default', { headers: admin() });
     const all = ((await res.json()) as any).items as any[];
-    expect(all).toHaveLength(8);
+    expect(all).toHaveLength(6);
     expect(all.at(-1)).toMatchObject({ type: 'external_link', title: 'Intake form (optional)', link: null, startsOff: true, reminderDaysBefore: null });
-    expect(all.slice(0, 7).every((i) => !i.startsOff && i.reminderDaysBefore === 2)).toBe(true);
+    expect(all.slice(0, 5).every((i) => !i.startsOff && i.reminderDaysBefore === 2)).toBe(true);
   });
 
   it('saves the whole list as the page sends it back, with one title changed', async () => {
     const all = ((await (await ctx.call('/api/admin/templates/default', { headers: admin() })).json()) as any).items as any[];
-    const edited = all.map((i, n) => (n === 1 ? { ...i, title: 'Your proposal, edited' } : i));
+    const edited = all.map((i, n) => (n === 1 ? { ...i, title: 'Pay the deposit, edited' } : i));
     const put = await ctx.send('PUT', '/api/admin/templates/default', { items: edited }, admin());
     expect(put.status).toBe(200);
     const after = ((await (await ctx.call('/api/admin/templates/default', { headers: admin() })).json()) as any).items as any[];
-    expect(after[1].title).toBe('Your proposal, edited');
-    expect(after).toHaveLength(8);
+    expect(after[1].title).toBe('Pay the deposit, edited');
+    expect(after).toHaveLength(6);
   });
 
   it('saves an edited list, used by the next client', async () => {
