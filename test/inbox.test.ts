@@ -73,6 +73,8 @@ describe('inbox list', () => {
     expect(r.items[0].unread).toBe(2);
     const t = await db.rpc<any>('admin_inbox_thread', { adminId: OWNER, projectId: a.project });
     expect(t.items.map((i: any) => [i.area, i.context])).toEqual([['step', 'Sign it'], ['message', null]]);
+    // each comment names the step it was left on, so the hub can open it in place
+    expect(t.items.map((i: any) => i.targetId)).toEqual([step, null]);
   });
 
   it('searches client, project and message text, and treats % and _ as plain characters', async () => {
@@ -283,6 +285,9 @@ describe('inbox items', () => {
     expect(all.items[0].createdAt >= all.items[1].createdAt).toBe(true);
     expect(all.tabs).toEqual({ all: 4, comments: 1, messages: 2, tasks: 1 });
     expect((await items('comments')).items.map((i: any) => i.body)).toEqual(['A step comment']);
+    expect((await items('comments')).items[0].targetId).toEqual(expect.any(String));
+    expect((await items('messages')).items.every((i: any) => i.targetId === null)).toBe(true);
+    expect((await items('tasks')).items[0].targetId).toBeNull();
     expect((await items('messages')).items).toHaveLength(2);
     const task = (await items('tasks')).items[0];
     expect(task).toMatchObject({ kind: 'task', dueOn: '2026-12-11', done: false, read: true });

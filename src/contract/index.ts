@@ -1464,6 +1464,8 @@ export const inboxThreadResponse = z.object({
       authorName: z.string().nullable(),
       read: z.boolean(),
       taskId: z.string().nullable(),
+      /** The step, deliverable or requirement a comment was left on; null for a message or a note. */
+      targetId: z.string().nullable().default(null),
     }),
   ),
 });
@@ -1506,6 +1508,8 @@ export const inboxItemsResponse = z.object({
       waiting: z.boolean(),
       taskId: z.string().nullable(),
       dueOn: z.string().nullable(),
+      /** The step, deliverable or requirement a comment was left on; null for a message or a task. */
+      targetId: z.string().nullable().default(null),
     }),
   ),
 });
